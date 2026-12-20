@@ -50,11 +50,24 @@ impl Plugin for ComsPlugin {
     }
 }
 
+/// The application, as it declares itself (wbs_plugin::shape): its name, model, domain and the MXL flows it makes.
+///
+/// Why: the SDP and the NMOS senders tag each flow with its app, its domain and the domain's shape.
+pub static APP: wbs_plugin::shape::App = wbs_plugin::shape::App { name: "COMS", model: "M451", domain: wbs_plugin::shape::Domain::Intercom, flows: &["wbs-coms-"] };
+
+/// The second application of the COMS: the M7886 Announcer turrets, whose station and mic flows (wbs-coms-stn*,
+/// wbs-coms-mic*) are theirs (the longer prefix wins over APP's).
+///
+/// Why: a turret is a domain of its own (TURRETS), apart from the intercom.
+pub static TURRET: wbs_plugin::shape::App = wbs_plugin::shape::App { name: "TURRET", model: "M7886", domain: wbs_plugin::shape::Domain::Turrets, flows: &["wbs-coms-stn", "wbs-coms-mic"] };
+
 /// Plugs the COMS engine into the host: the route, the signal path, the parameters, and the start of the engine
 /// after 3 s.
 ///
 /// Why: the host calls it at the start. The engine starts when the MXL engine is up.
 pub fn plug() {
+    wbs_plugin::shape::declare(&APP);
+    wbs_plugin::shape::declare(&TURRET);
     // A worker process of a split Tap runs one endpoint only (a line, a panel or a turret, endpoint.rs): no route, no
     // parameter, no matrix. The COMS process has them.
     if let Some((kind, n)) = wbs_plugin::process::worker() {
@@ -284,5 +297,15 @@ mod tests {
             };
             p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
         }
+    }
+
+    #[test]
+    fn declares_itself() {
+        wbs_plugin::shape::declare(&super::APP);
+        wbs_plugin::shape::declare(&super::TURRET);
+        let a = wbs_plugin::shape::app_of("wbs-coms-tb1").expect("wbs-coms-tb1 has its app");
+        assert_eq!((a.name, a.domain), ("COMS", wbs_plugin::shape::Domain::Intercom));
+        let a = wbs_plugin::shape::app_of("wbs-coms-stnin3").expect("wbs-coms-stnin3 has its app");
+        assert_eq!((a.name, a.domain), ("TURRET", wbs_plugin::shape::Domain::Turrets));
     }
 }
