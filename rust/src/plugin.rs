@@ -253,8 +253,8 @@ mod tests {
     #[test]
     fn the_path_follows_what_is_added_and_taken() {
         use wbs_plugin::path::Input;
-        let set = |src: &str, on: bool, db: f64| {
-            wbs_rackio::lock(crate::state()).xp.insert((src.to_string(), "AUX4".to_string()), crate::Xp { on, db });
+        let set = |source: &str, on: bool, decibels: f64| {
+            wbs_rackio::lock(crate::state()).crosspoints.insert((source.to_string(), "AUX4".to_string()), crate::Crosspoint { on, decibels });
         };
         let flow = crate::flow_id("AUX4");
         let empty = super::hop(&flow).expect("COMS makes wbs-coms-aux4");
@@ -279,9 +279,9 @@ mod tests {
         let taken = super::hop(&flow).unwrap();
         assert!(taken.inputs.is_empty() && taken.idle, "all taken: idle again ({taken:?})");
         assert!(super::hop("wbs-other").is_none());
-        let mut g = wbs_rackio::lock(crate::state());
-        g.xp.remove(&("MXL67-2".to_string(), "AUX4".to_string()));
-        g.xp.remove(&("A3".to_string(), "AUX4".to_string()));
+        let mut state = wbs_rackio::lock(crate::state());
+        state.crosspoints.remove(&("MXL67-2".to_string(), "AUX4".to_string()));
+        state.crosspoints.remove(&("A3".to_string(), "AUX4".to_string()));
     }
 
     #[test]
