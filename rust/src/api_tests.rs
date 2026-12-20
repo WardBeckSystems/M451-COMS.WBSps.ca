@@ -18,31 +18,31 @@ fn json_before(g: &Coms) -> Value {
     let xp: Map<String, Value> = SOURCES
         .iter()
         .flat_map(|s| DESTS.iter().map(move |d| (*s, *d)))
-        .map(|(s, d)| { let x = g.xp(s, d); (format!("{s}>{d}"), json!({"on": x.on, "db": x.db})) })
+        .map(|(s, d)| { let x = g.crosspoint(s, d); (format!("{s}>{d}"), json!({"on": x.on, "db": x.decibels})) })
         .collect();
-    let rx: Map<String, Value> = RX
+    let rx: Map<String, Value> = RECEIVER_SLOTS
         .iter()
-        .map(|k| (k.to_string(), json!({"flow": g.rx.get(*k).cloned().unwrap_or_default(), "label": g.labels.get(*k).cloned().unwrap_or_default()})))
+        .map(|k| (k.to_string(), json!({"flow": g.receivers.get(*k).cloned().unwrap_or_default(), "label": g.labels.get(*k).cloned().unwrap_or_default()})))
         .collect();
     let m = |p: &BTreeMap<String, f64>, keys: &[&str]| keys.iter().map(|k| (k.to_string(), json!(dbfs(*p.get(*k).unwrap_or(&0.0))))).collect::<Map<String, Value>>();
     json!({
-        "sources": &SOURCES[..], "dests": &DESTS[..], "rx_slots": &RX[..], "hw_inputs": hw_inputs(),
-        "rx": rx, "op_talk": g.op_talk, "prod_talk": g.prod_talk, "slate": g.slate,
-        "threshold_db": g.threshold_db, "level_db": g.level_db, "gr_db": (g.gr_db * 10.0).round() / 10.0,
+        "sources": &SOURCES[..], "dests": &DESTS[..], "rx_slots": &RECEIVER_SLOTS[..], "hw_inputs": hw_inputs(),
+        "rx": rx, "op_talk": g.operator_talk, "prod_talk": g.producer_talk, "slate": g.slate,
+        "threshold_db": g.threshold_decibels, "level_db": g.level_decibels, "gr_db": (g.gain_reduction_decibels * 10.0).round() / 10.0,
         "xp": xp,
         "ifb_inputs": IFB_BUSES.iter().chain(SOURCES.iter()).collect::<Vec<_>>(),
-        "ifb": g.ifb.iter().enumerate().map(|(i, f)| json!({"n": i + 1, "bus": f.order[0], "order": f.order, "depth_db": f.depth_db,
+        "ifb": g.ifb.iter().enumerate().map(|(i, f)| json!({"n": i + 1, "bus": f.order[0], "order": f.order, "depth_db": f.depth_decibels,
             "open": f.hold.iter().map(|h| *h > 0.0).collect::<Vec<_>>(), "live": f.live.map(|j| j + 1), "keyed": f.live.is_some(),
             "flow": flow_id(&format!("ifb{}", i + 1)), "dbfs": dbfs(g.ifb_peak[i]),
-            "ret": g.rx.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(g.ret_peak[i])})).collect::<Vec<_>>(),
-        "stn": g.stn.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.mic, "talkback": t.talkback, "flick": t.flick.now(), "open": t.open(),
-            "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "dim_db": t.dim_db, "dimmed": t.dim_gain < 0.999,
+            "ret": g.receivers.get(&format!("ret{}", i + 1)).cloned().unwrap_or_default(), "ret_dbfs": dbfs(g.return_peak[i])})).collect::<Vec<_>>(),
+        "stn": g.turrets.iter().enumerate().map(|(i, t)| json!({"n": i + 1, "mic": t.microphone_on, "talkback": t.talkback, "flick": t.flick.now(), "open": t.open(),
+            "spk_db": t.speaker_decibels, "hs_l_db": t.headset_left_decibels, "hs_r_db": t.headset_right_decibels, "dim_db": t.dim_decibels, "dimmed": t.dim_gain < 0.999,
             "flow": flow_id(&format!("stn{}", i + 1)), "dbfs": dbfs(t.peak),
-            "rx": g.rx.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1)),
+            "rx": g.receivers.get(&format!("stn{}", i + 1)).cloned().unwrap_or_default(), "mic_flow": flow_id(&format!("mic{}", i + 1)),
             "chain": (0..CHAIN.len()).map(|k| chain_module(i + 1, k)).collect::<Vec<_>>(), "chain_live": t.chain_live,
             "program": on_program(&flow_id(&format!("mic{}", i + 1)))})).collect::<Vec<_>>(),
         "kinds": KINDS,
-        "src_dbfs": m(&g.src_peak, &SOURCES), "dst_dbfs": m(&g.dst_peak, &DESTS),
+        "src_dbfs": m(&g.source_peak, &SOURCES), "dst_dbfs": m(&g.destination_peak, &DESTS),
         "router": ROUTER.iter().map(|(k, f)| (k.to_string(), json!(f))).collect::<Map<String, Value>>(),
         "flows": DESTS.iter().filter(|d| own_flow(d) || d.starts_with("STN")).map(|d| (d.to_string(), json!(flow_id(d)))).collect::<Map<String, Value>>(),
         "ab": &g.ab,
@@ -58,18 +58,18 @@ fn same_json_as_before() {
     let text = |g: &Coms| (serde_json::to_string(&g.reply(&Outside::read())).unwrap(), serde_json::to_string(&json_before(g)).unwrap());
     let (now, before) = text(&g);
     assert_eq!(now, before);
-    g.rx.insert("stn3".into(), "wbs-mic".into());
+    g.receivers.insert("stn3".into(), "wbs-mic".into());
     g.labels.insert("stn3".into(), "MIC".into());
-    g.rx.insert("ret2".into(), "wbs-ret".into());
-    g.xp.insert(("TALK".into(), "TB3".into()), Xp { on: true, db: -6.0 });
+    g.receivers.insert("ret2".into(), "wbs-ret".into());
+    g.crosspoints.insert(("TALK".into(), "TB3".into()), Crosspoint { on: true, decibels: -6.0 });
     g.ifb[1].live = Some(2);
     g.ifb[1].hold[2] = 10.0;
     g.ifb_peak[1] = 0.5;
-    g.stn[4].talkback = true;
-    g.stn[4].dim_gain = 0.1;
-    g.src_peak.insert("TALK".into(), 0.25);
-    g.dst_peak.insert("TB3".into(), 0.125);
-    g.gr_db = -3.26;
+    g.turrets[4].talkback = true;
+    g.turrets[4].dim_gain = 0.1;
+    g.source_peak.insert("TALK".into(), 0.25);
+    g.destination_peak.insert("TB3".into(), 0.125);
+    g.gain_reduction_decibels = -3.26;
     g.ab.insert("pnl2".into(), "B");
     g.errors = vec!["one".into(), "two".into()];
     let (now, before) = text(&g);
@@ -149,7 +149,7 @@ fn parse_is_loose_and_post_is_whole() {
     d.insert("xp".into(), json!({"src": "LINE7", "dst": "LINE6", "on": true}));
     d.insert("stn".into(), json!({"n": 0}));
     assert!(post(&d).is_err());
-    assert!(!lock(state()).xp("LINE7", "LINE6").on);
+    assert!(!lock(state()).crosspoint("LINE7", "LINE6").on);
 }
 
 /// Checks that schema/coms-post.schema.json is the JSON Schema of the POST body now (`WBS_SCHEMA_BLESS=1` writes it).

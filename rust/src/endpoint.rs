@@ -119,7 +119,7 @@ pub(crate) fn wake_split() {
             std::thread::sleep(Duration::from_secs(1));
             for (kind, n, w) in &mut slots {
                 let slot = format!("{kind}{n}");
-                let rx = lock(state()).rx.get(&slot).cloned().unwrap_or_default();
+                let rx = lock(state()).receivers.get(&slot).cloned().unwrap_or_default();
                 let want = wants_endpoint(&rx, rx.trim().is_empty() && Reader::open(&format!("wbs-webrtc-{slot}")).is_some());
                 match w.step(want, Instant::now()) {
                     Some(true) if wbs_plugin::process::wake_worker(krate, kind, *n) => {
@@ -138,7 +138,7 @@ pub(crate) fn wake_split() {
 /// Why: a worker process reads it each 1 s.
 pub(crate) fn status(slot: &str) -> Value {
     let g = lock(state());
-    json!({"slot": slot, "rx": g.rx.get(slot).cloned().unwrap_or_default()})
+    json!({"slot": slot, "rx": g.receivers.get(slot).cloned().unwrap_or_default()})
 }
 
 /// Takes a report of the endpoint (POST /api/coms/endpoint {slot, label?, error?, ab?, chain_live?}) into the state.
@@ -154,9 +154,9 @@ pub(crate) fn apply(g: &mut Coms, v: &Value) {
     }
     if let Some(e) = v["error"].as_str() {
         if e.is_empty() {
-            g.ep_errors.remove(slot);
+            g.endpoint_errors.remove(slot);
         } else {
-            g.ep_errors.insert(slot.to_string(), e.to_string());
+            g.endpoint_errors.insert(slot.to_string(), e.to_string());
         }
     }
     match v["ab"].as_str() {
@@ -176,7 +176,7 @@ pub(crate) fn apply(g: &mut Coms, v: &Value) {
     }
     if let (Some(n), Some(live)) = (slot.strip_prefix("stn").and_then(|n| n.parse::<usize>().ok()), v["chain_live"].as_bool()) {
         if (1..=LINES).contains(&n) {
-            g.stn[n - 1].chain_live = live;
+            g.turrets[n - 1].chain_live = live;
         }
     }
 }
@@ -225,7 +225,7 @@ impl Link {
 /// worker process). Never waits on another thread for long. Why: see the file comment and `Link`.
 fn wanted(slot: &str, link: Option<&Link>) -> Option<String> {
     match link {
-        None => Some(lock(state()).rx.get(slot).cloned().unwrap_or_default()),
+        None => Some(lock(state()).receivers.get(slot).cloned().unwrap_or_default()),
         Some(l) => l.want.try_lock().ok().and_then(|w| w.clone()),
     }
 }

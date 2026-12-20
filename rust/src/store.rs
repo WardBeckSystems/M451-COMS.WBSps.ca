@@ -4,7 +4,7 @@
 //! Why a separate file: the store is one job. lib.rs calls `save` after each POST, and engine.rs calls `restore` at
 //! the start.
 
-use crate::{ifb_default, ifb_input_ok, state, Coms, Xp, DESTS, IFBS, IFB_ORDER, LINES, RX, SOURCES};
+use crate::{ifb_default, ifb_input_ok, state, Coms, Crosspoint, DESTS, IFBS, IFB_ORDER, LINES, RECEIVER_SLOTS, SOURCES};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use wbs_rackio::lock;
@@ -24,12 +24,12 @@ pub(crate) fn save() {
         return; // The tests do not change the saved rack.
     }
     let g = lock(state());
-    let xp: Map<String, Value> = g.xp.iter().map(|((s, d), x)| (format!("{s}>{d}"), json!({"on": x.on, "db": x.db}))).collect();
+    let xp: Map<String, Value> = g.crosspoints.iter().map(|((s, d), x)| (format!("{s}>{d}"), json!({"on": x.on, "db": x.decibels}))).collect();
     let v = json!({
         "layout": LAYOUT,
-        "rx": g.rx, "threshold_db": g.threshold_db, "level_db": g.level_db, "xp": xp,
-        "ifb": g.ifb.iter().map(|f| json!({"order": f.order, "depth_db": f.depth_db})).collect::<Vec<_>>(),
-        "stn": g.stn.iter().map(|t| json!({"mic": t.mic, "spk_db": t.spk_db, "hs_l_db": t.hs_l_db, "hs_r_db": t.hs_r_db, "dim_db": t.dim_db})).collect::<Vec<_>>(),
+        "rx": g.receivers, "threshold_db": g.threshold_decibels, "level_db": g.level_decibels, "xp": xp,
+        "ifb": g.ifb.iter().map(|f| json!({"order": f.order, "depth_db": f.depth_decibels})).collect::<Vec<_>>(),
+        "stn": g.turrets.iter().map(|t| json!({"mic": t.microphone_on, "spk_db": t.speaker_decibels, "hs_l_db": t.headset_left_decibels, "hs_r_db": t.headset_right_decibels, "dim_db": t.dim_decibels})).collect::<Vec<_>>(),
     });
     drop(g);
     if let Err(e) = std::fs::write(file(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
@@ -60,20 +60,20 @@ pub(crate) fn restore() {
 pub(crate) fn load(g: &mut Coms, v: &Value) {
     if let Some(Value::Object(rx)) = v.get("rx") {
         for (k, f) in rx {
-            if RX.contains(&k.as_str()) {
-                g.rx.insert(k.clone(), f.as_str().unwrap_or_default().to_string());
+            if RECEIVER_SLOTS.contains(&k.as_str()) {
+                g.receivers.insert(k.clone(), f.as_str().unwrap_or_default().to_string());
             }
         }
     }
-    if let Some(t) = v.get("threshold_db").and_then(Value::as_f64) { g.threshold_db = t.clamp(-40.0, 0.0); }
-    if let Some(t) = v.get("level_db").and_then(Value::as_f64) { g.level_db = t.clamp(-20.0, 10.0); }
+    if let Some(t) = v.get("threshold_db").and_then(Value::as_f64) { g.threshold_decibels = t.clamp(-40.0, 0.0); }
+    if let Some(t) = v.get("level_db").and_then(Value::as_f64) { g.level_decibels = t.clamp(-20.0, 10.0); }
     if let Some(Value::Object(xp)) = v.get("xp") {
         for (k, x) in xp {
             let Some((s, d)) = k.split_once('>') else { continue };
             if SOURCES.contains(&s) && DESTS.contains(&d) {
                 let on = x.get("on").and_then(Value::as_bool).unwrap_or(false);
                 let db = x.get("db").and_then(Value::as_f64).unwrap_or(0.0).clamp(-60.0, 10.0);
-                g.xp.insert((s.into(), d.into()), Xp { on, db });
+                g.crosspoints.insert((s.into(), d.into()), Crosspoint { on, decibels: db });
             }
         }
     }
@@ -87,36 +87,36 @@ pub(crate) fn load(g: &mut Coms, v: &Value) {
             } else if let Some(b) = f.get("bus").and_then(Value::as_str).filter(|b| ifb_input_ok(b)) {
                 g.ifb[i].order = ifb_default(b);
             }
-            if let Some(d) = f.get("depth_db").and_then(Value::as_f64) { g.ifb[i].depth_db = d.clamp(-40.0, 0.0); }
+            if let Some(d) = f.get("depth_db").and_then(Value::as_f64) { g.ifb[i].depth_decibels = d.clamp(-40.0, 0.0); }
         }
     }
     if let Some(Value::Array(st)) = v.get("stn") {
         for (i, t) in st.iter().take(LINES).enumerate() {
-            let s = &mut g.stn[i];
+            let s = &mut g.turrets[i];
             // The saved MIC ON is not read: after a restart every turret mic is OFF (COMS#4).
-            s.mic = false;
-            for (k, x) in [("spk_db", &mut s.spk_db), ("hs_l_db", &mut s.hs_l_db), ("hs_r_db", &mut s.hs_r_db)] {
+            s.microphone_on = false;
+            for (k, x) in [("spk_db", &mut s.speaker_decibels), ("hs_l_db", &mut s.headset_left_decibels), ("hs_r_db", &mut s.headset_right_decibels)] {
                 if let Some(d) = t.get(k).and_then(Value::as_f64) { *x = d.clamp(-60.0, 10.0); }
             }
-            if let Some(d) = t.get("dim_db").and_then(Value::as_f64) { s.dim_db = d.clamp(-60.0, 0.0); }
+            if let Some(d) = t.get("dim_db").and_then(Value::as_f64) { s.dim_decibels = d.clamp(-60.0, 0.0); }
         }
     }
     if v.get("layout").and_then(Value::as_u64).unwrap_or(1) < LAYOUT {
         for i in 1..=LINES {
             let (line, stn) = (format!("LINE{i}"), format!("STN{i}"));
-            if let Some(f) = g.rx.get(&format!("line{i}")).filter(|f| !f.is_empty()).cloned() {
-                g.rx.entry(format!("stn{i}")).or_insert(f);
+            if let Some(f) = g.receivers.get(&format!("line{i}")).filter(|f| !f.is_empty()).cloned() {
+                g.receivers.entry(format!("stn{i}")).or_insert(f);
             }
-            let heard: Vec<(String, Xp)> = g.xp.iter().filter(|((s, d), x)| *d == line && x.on && *s != stn).map(|((s, _), x)| (s.clone(), *x)).collect();
+            let heard: Vec<(String, Crosspoint)> = g.crosspoints.iter().filter(|((s, d), x)| *d == line && x.on && *s != stn).map(|((s, _), x)| (s.clone(), *x)).collect();
             for (s, x) in heard {
-                g.xp.entry((s, stn.clone())).or_insert(x);
+                g.crosspoints.entry((s, stn.clone())).or_insert(x);
             }
         }
     }
     // A turret with a patched receiver also starts with MIC OFF, even when its save has no state for it.
-    for (i, s) in g.stn.iter_mut().enumerate() {
-        if g.rx.get(&format!("stn{}", i + 1)).is_some_and(|f| !f.is_empty()) {
-            s.mic = false;
+    for (i, s) in g.turrets.iter_mut().enumerate() {
+        if g.receivers.get(&format!("stn{}", i + 1)).is_some_and(|f| !f.is_empty()) {
+            s.microphone_on = false;
         }
     }
 }

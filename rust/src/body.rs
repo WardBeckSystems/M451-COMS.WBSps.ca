@@ -12,7 +12,7 @@
 //!
 //! The names of the structs are the names of the TypeScript types.
 
-use crate::{ifb_input_ok, DESTS, IFBS, IFB_ORDER, LINES, RX, SOURCES};
+use crate::{ifb_input_ok, DESTS, IFBS, IFB_ORDER, LINES, RECEIVER_SLOTS, SOURCES};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -173,8 +173,8 @@ pub fn parse(d: &Map<String, Value>) -> Result<ComsPost, String> {
     if let Some(Value::Object(rx)) = d.get("rx") {
         let mut m = BTreeMap::new();
         for (k, v) in rx {
-            if !RX.contains(&k.as_str()) {
-                return Err(format!("no receiver '{k}' ({})", RX.join(", ")));
+            if !RECEIVER_SLOTS.contains(&k.as_str()) {
+                return Err(format!("no receiver '{k}' ({})", RECEIVER_SLOTS.join(", ")));
             }
             m.insert(k.clone(), v.as_str().unwrap_or_default().trim().to_string());
         }

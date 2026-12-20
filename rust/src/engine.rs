@@ -10,7 +10,7 @@ use crate::endpoint::{rx_flow, start_local};
 use crate::inputs::{hw_inputs, Hw, In};
 use crate::store::restore;
 use crate::turret::turret_into;
-use crate::{cue_slot, flow_id, lin, own_flow, panel, state, Coms, DESTS, IFBS, IFB_BUSES, IFB_HOLD_S, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RX, SLATE_DBFS, SLATE_HZ, SOURCES};
+use crate::{cue_slot, flow_id, linear_gain, own_flow, panel, state, Coms, DESTS, IFBS, IFB_BUSES, IFB_HOLD_SECONDS, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RECEIVER_SLOTS, SLATE_DBFS, SLATE_HERTZ, SOURCES};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -82,8 +82,8 @@ fn worker() {
     // The raw mic of each turret goes out to its chain, and comes back, in its endpoint (endpoint.rs).
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
     // Each receiver in the order of RX, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
-    let mut ins: Vec<In> = RX.iter().map(|k| In { name: k.to_string(), ..In::default() }).collect();
-    let mut rx_buf: Vec<[Vec<f64>; 2]> = RX.iter().map(|_| [Vec::new(), Vec::new()]).collect();
+    let mut ins: Vec<In> = RECEIVER_SLOTS.iter().map(|k| In { name: k.to_string(), ..In::default() }).collect();
+    let mut rx_buf: Vec<[Vec<f64>; 2]> = RECEIVER_SLOTS.iter().map(|_| [Vec::new(), Vec::new()]).collect();
     // The router's transmitters: always read (a missing one is silence, not an error).
     let mut rtr: Vec<In> = ROUTER.iter().map(|(k, f)| In { name: k.to_string(), src: f.to_string(), ..In::default() }).collect();
     let mut rtr_buf: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
@@ -141,12 +141,12 @@ fn worker() {
                 g.dirty = false;
                 tries = Instant::now();
                 let mut errs = Vec::new();
-                for (j, k) in RX.iter().enumerate() {
+                for (j, k) in RECEIVER_SLOTS.iter().enumerate() {
                     // A panel's receiver is its endpoint's (endpoint.rs).
                     if slots.iter().any(|s| s == k) {
                         continue;
                     }
-                    let want = g.rx.get(*k).cloned().unwrap_or_default();
+                    let want = g.receivers.get(*k).cloned().unwrap_or_default();
                     let i = &mut ins[j];
                     if i.src != want {
                         *i = In { name: k.to_string(), src: want.clone(), ..In::default() };
@@ -215,12 +215,12 @@ fn worker() {
         let mut mic_heard = false;
         for i in 0..LINES {
             let l = &mut ep_buf[2 * LINES + i][0];
-            if !g.stn[i].open() { l.fill(0.0); }
+            if !g.turrets[i].open() { l.fill(0.0); }
             mic_heard |= peak(l) > wbs_rackio::pace::QUIET;
             wbs_mxl::write_planar(&mic_out[i], std::slice::from_ref(l));
         }
         // The M451: the keyed mics, the compressor, the level and the slate.
-        let (thr, lvl) = (g.threshold_db, lin(g.level_db));
+        let (thr, lvl) = (g.threshold_decibels, linear_gain(g.level_decibels));
         talk.clear();
         talk.resize(n, 0.0);
         silent.clear();
@@ -229,27 +229,27 @@ fn worker() {
         let mut gr_max = 0.0f64;
         // No key held and no slate: the talk is silence, and the envelope only falls. Why: a log10 for each sample
         // of silence, 48,000 a second, on an idle Tap (Tap #38). The fall is the same as sample by sample.
-        let keyed = g.op_talk || g.prod_talk || g.slate;
+        let keyed = g.operator_talk || g.producer_talk || g.slate;
         if !keyed {
             env *= (1.0 - rel).powi(n as i32);
         }
         for i in (0..n).filter(|_| keyed) {
             let mut v = 0.0;
-            if g.op_talk { v += op[i]; }
-            if g.prod_talk { v += prod[i]; }
+            if g.operator_talk { v += op[i]; }
+            if g.producer_talk { v += prod[i]; }
             let a = v.abs();
             env += (a - env) * if a > env { atk } else { rel };
             let over = 20.0 * env.max(1e-9).log10() - thr;
             let gr = if over > 0.0 { (over * (1.0 - 1.0 / 5.0)).min(30.0) } else { 0.0 };
             gr_max = gr_max.max(gr);
-            let mut s = v * lin(-gr) * lvl;
+            let mut s = v * linear_gain(-gr) * lvl;
             if g.slate {
-                phase = (phase + SLATE_HZ / RATE as f64) % 1.0;
-                s += lin(SLATE_DBFS) * (std::f64::consts::TAU * phase).sin();
+                phase = (phase + SLATE_HERTZ / RATE as f64) % 1.0;
+                s += linear_gain(SLATE_DBFS) * (std::f64::consts::TAU * phase).sin();
             }
             talk[i] = s;
         }
-        g.gr_db = gr_max;
+        g.gain_reduction_decibels = gr_max;
         // The sources in the order of SOURCES: TALK, PROGRAM, the 24 panels, the router's transmitters.
         let pgm = rx_index("program");
         let src = |k: usize| -> &[f64] {
@@ -261,16 +261,16 @@ fn worker() {
             }
         };
         for (k, name) in SOURCES.iter().enumerate() {
-            set_peak(&mut g.src_peak, name, peak(src(k)));
+            set_peak(&mut g.source_peak, name, peak(src(k)));
         }
         // The own CUE input of a line or panel, when it has one, in place of PROGRAM.
         let cue = |d: usize| -> Option<&[f64]> {
             let (c, j) = cue_rx[d].as_ref()?;
-            g.rx.get(c).is_some_and(|f| !f.is_empty()).then(|| rx_buf[*j][0].as_slice())
+            g.receivers.get(c).is_some_and(|f| !f.is_empty()).then(|| rx_buf[*j][0].as_slice())
         };
         mix_into(&g, &src, &cue, n, &mut mix, &mut party);
         for (j, d) in DESTS.iter().enumerate() {
-            set_peak(&mut g.dst_peak, d, peak(&mix[j]));
+            set_peak(&mut g.destination_peak, d, peak(&mix[j]));
             if let Some(o) = &outs[j] {
                 wbs_mxl::write_planar(o, std::slice::from_ref(&mix[j]));
             }
@@ -278,17 +278,17 @@ fn worker() {
         // Each turret hears its own STN n mix: the speaker and the two headset sides at their levels. The speaker is
         // dimmed while the turret's patched mic is open (COMS#3, turret.rs).
         for (i, o) in stn_out.iter().enumerate() {
-            let patched = g.rx.get(&stn_keys[i]).is_some_and(|f| !f.is_empty());
-            turret_into(&mut g.stn[i], &mix[stn_dst + i], patched, &mut stn_buf);
-            g.stn[i].peak = stn_buf.iter().map(|c| peak(c)).fold(0.0, f64::max);
+            let patched = g.receivers.get(&stn_keys[i]).is_some_and(|f| !f.is_empty());
+            turret_into(&mut g.turrets[i], &mix[stn_dst + i], patched, &mut stn_buf);
+            g.turrets[i].peak = stn_buf.iter().map(|c| peak(c)).fold(0.0, f64::max);
             wbs_mxl::write_planar(o, &stn_buf);
         }
         // The IFBs: each input of the order is a gate that is open while it talks. The first open input is heard over
         // the program, and the program goes down while one is open.
         let (down, up) = (1.0 / (0.01 * RATE as f64), 1.0 / (0.5 * RATE as f64));
-        for (k, j) in ret_rx.iter().enumerate() { g.ret_peak[k] = peak(&rx_buf[*j][0]); }
+        for (k, j) in ret_rx.iter().enumerate() { g.return_peak[k] = peak(&rx_buf[*j][0]); }
         for k in 0..IFBS {
-            let low = lin(g.ifb[k].depth_db);
+            let low = linear_gain(g.ifb[k].depth_decibels);
             let sigs: [&[f64]; IFB_ORDER] = std::array::from_fn(|j| {
                 let o = g.ifb[k].order[j].as_str();
                 if IFB_BUSES.contains(&o) {
@@ -297,25 +297,25 @@ fn worker() {
                     SOURCES.iter().position(|s| *s == o).map_or(silent.as_slice(), &src)
                 }
             });
-            let hot: [bool; IFB_ORDER] = std::array::from_fn(|j| peak(sigs[j]) > lin(IFB_KEY_DBFS));
+            let hot: [bool; IFB_ORDER] = std::array::from_fn(|j| peak(sigs[j]) > linear_gain(IFB_KEY_DBFS));
             let f = &mut g.ifb[k];
             for j in 0..IFB_ORDER {
-                f.hold[j] = if hot[j] && !f.order[j].is_empty() { IFB_HOLD_S * RATE as f64 } else { (f.hold[j] - n as f64).max(0.0) };
+                f.hold[j] = if hot[j] && !f.order[j].is_empty() { IFB_HOLD_SECONDS * RATE as f64 } else { (f.hold[j] - n as f64).max(0.0) };
             }
             f.live = (0..IFB_ORDER).find(|j| f.hold[*j] > 0.0);
             let talk: &[f64] = f.live.map(|j| sigs[j]).unwrap_or(&silent);
             // The matrix's own crosspoints into this IFB are always heard. The program goes down while they talk.
             let direct = &mix[ifb_dst[k]];
-            let target = if f.live.is_some() || peak(direct) > lin(IFB_KEY_DBFS) { low } else { 1.0 };
+            let target = if f.live.is_some() || peak(direct) > linear_gain(IFB_KEY_DBFS) { low } else { 1.0 };
             let ifb_pgm = &rx_buf[ifb_rx[k]];
             for o in ifb_buf.iter_mut() {
                 o.clear();
                 o.resize(n, 0.0);
             }
             for i in 0..n {
-                f.g = if f.g > target { (f.g - down).max(target) } else { (f.g + up).min(target) };
+                f.program_gain = if f.program_gain > target { (f.program_gain - down).max(target) } else { (f.program_gain + up).min(target) };
                 for c in 0..2 {
-                    ifb_buf[c][i] = ifb_pgm[c][i] * f.g + talk[i] + direct[i];
+                    ifb_buf[c][i] = ifb_pgm[c][i] * f.program_gain + talk[i] + direct[i];
                 }
             }
             g.ifb_peak[k] = peak(&ifb_buf[0]).max(peak(&ifb_buf[1]));
@@ -331,7 +331,7 @@ fn worker() {
 
 /// Gives the place of receiver `k` in RX. Why: the engine keeps its receivers in a Vec in the order of RX.
 fn rx_index(k: &str) -> usize {
-    RX.iter().position(|r| *r == k).expect("a COMS receiver")
+    RECEIVER_SLOTS.iter().position(|r| *r == k).expect("a COMS receiver")
 }
 
 /// Gives the place of destination `d` in DESTS. Why: the mix keeps one block for each destination, in this order.
@@ -379,7 +379,7 @@ pub(crate) fn mix_into<'a>(
     // (Ward-Beck-Audio-Tap#38). Each source is looked at once a pass.
     let zero = |v: &[f64]| v.iter().all(|x| *x == 0.0);
     let silent: Vec<bool> = (0..SOURCES.len()).map(|k| zero(src(k))).collect();
-    for ((s, d), x) in g.xp.iter().filter(|(_, x)| x.on) {
+    for ((s, d), x) in g.crosspoints.iter().filter(|(_, x)| x.on) {
         if s == d {
             continue;
         }
@@ -390,7 +390,7 @@ pub(crate) fn mix_into<'a>(
             None if silent[si] => continue,
             None => src(si),
         };
-        let k = lin(x.db);
+        let k = linear_gain(x.decibels);
         for (o, v) in mix[di].iter_mut().zip(v.iter()) {
             *o += k * v;
         }
@@ -398,14 +398,14 @@ pub(crate) fn mix_into<'a>(
     party.clear();
     party.extend_from_slice(&mix[dst_index("PARTY")]);
     for (si, l) in SOURCES.iter().enumerate().take(2 + 3 * LINES).skip(2) {
-        let x = g.xp(l, "PARTY");
+        let x = g.crosspoint(l, "PARTY");
         if !x.on {
             continue;
         }
         if silent[si] && zero(party) {
             continue; // the party and this voice are silence: nothing to add
         }
-        let (k, own) = (lin(x.db), src(si));
+        let (k, own) = (linear_gain(x.decibels), src(si));
         let m = &mut mix[dst_index(l)];
         for i in 0..n.min(own.len()) {
             m[i] += party[i] - k * own[i];

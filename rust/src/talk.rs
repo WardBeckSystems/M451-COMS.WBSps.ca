@@ -17,13 +17,13 @@ use serde_json::{json, Map, Value};
 
 /// Gives the talkers of the state `g`. Why: the route, and the tests.
 pub(crate) fn talking(g: &Coms) -> Value {
-    let on = |s: &str, d: &str| g.xp(s, d).on;
+    let on = |s: &str, d: &str| g.crosspoint(s, d).on;
     let members: Vec<&str> = crate::SOURCES.iter().copied().filter(|s| panel(s).is_some() && on(s, "PARTY")).collect();
     let mut out = Map::new();
     for s in crate::SOURCES {
         let Some((kind, n)) = panel(s) else { continue };
         let turret = kind == "STN";
-        if turret && !g.stn[n - 1].open() {
+        if turret && !g.turrets[n - 1].open() {
             continue;
         }
         let mut to: Vec<String> = Vec::new();
@@ -36,12 +36,12 @@ pub(crate) fn talking(g: &Coms) -> Value {
                 }
             }
         }
-        let air = turret && g.stn[n - 1].mic;
+        let air = turret && g.turrets[n - 1].microphone_on;
         if to.is_empty() && !air {
             continue;
         }
         let slot = s.to_ascii_lowercase();
-        let rx = g.rx.get(&slot).cloned().unwrap_or_default();
+        let rx = g.receivers.get(&slot).cloned().unwrap_or_default();
         // A turret's voice is gated by its keys; a line or a panel is what it receives.
         let flow = if turret && !rx.is_empty() { flow_id(&format!("mic{n}")) } else { rx };
         let mut one = json!({"flow": flow, "to": to});
@@ -57,37 +57,37 @@ pub(crate) fn talking(g: &Coms) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Xp;
+    use crate::Crosspoint;
 
     #[test]
     fn a_turret_talks_while_its_mic_is_open_and_the_party_is_its_members() {
         let mut g = Coms::new();
-        g.xp.clear();
-        let on = |g: &mut Coms, s: &str, d: &str| { g.xp.insert((s.into(), d.into()), Xp { on: true, db: 0.0 }); };
+        g.crosspoints.clear();
+        let on = |g: &mut Coms, s: &str, d: &str| { g.crosspoints.insert((s.into(), d.into()), Crosspoint { on: true, decibels: 0.0 }); };
         on(&mut g, "STN3", "STN2");
         on(&mut g, "STN3", "PARTY");
         on(&mut g, "STN2", "PARTY");
         on(&mut g, "PNL1", "PARTY");
         on(&mut g, "PNL4", "TB2");
         on(&mut g, "TALK", "STN3");
-        g.rx.insert("stn3".into(), "wbs-x".into());
-        g.rx.insert("pnl4".into(), "wbs-y".into());
-        for t in g.stn.iter_mut() {
-            (t.mic, t.talkback) = (false, false);
+        g.receivers.insert("stn3".into(), "wbs-x".into());
+        g.receivers.insert("pnl4".into(), "wbs-y".into());
+        for t in g.turrets.iter_mut() {
+            (t.microphone_on, t.talkback) = (false, false);
         }
         let v = talking(&g);
         assert!(v["stn3"].is_null(), "the mic is shut");
         assert_eq!(v["pnl1"], json!({"flow": "", "to": ["stn2", "stn3"]}), "no mic patched; the party less the talker");
         assert_eq!(v["pnl4"], json!({"flow": "wbs-y", "to": ["tb2"]}));
-        g.stn[2].talkback = true;
+        g.turrets[2].talkback = true;
         let v = talking(&g);
         assert_eq!(v["stn3"]["flow"], json!("wbs-coms-mic3"));
         assert_eq!(v["stn3"]["to"], json!(["stn2", "pnl1"]), "each person once");
         assert_eq!(v["stn3"]["air"], json!(false), "TALKBACK is not on the air");
         // MIC ON and no crosspoint: on the air, to nobody in the intercom.
-        g.xp.retain(|(s, _), _| s != "STN3");
+        g.crosspoints.retain(|(s, _), _| s != "STN3");
         assert!(talking(&g)["stn3"].is_null());
-        g.stn[2].mic = true;
+        g.turrets[2].microphone_on = true;
         let v = talking(&g);
         assert_eq!(v["stn3"], json!({"flow": "wbs-coms-mic3", "to": [], "air": true}));
         assert!(v.get("talk").is_none(), "the M451's own mics are no panel");

@@ -237,7 +237,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         // The speaker dim while the mic is open (COMS#3).
         v.push(Param::number(M, format!("{p}/dim"), format!("{l} · SPEAKER DIM"), -60.0, 0.0, "dB", 0.5).read(A, format!("/stn/{i}/dim_db")).write(A, stn("dim_db")));
     }
-    for k in crate::RX {
+    for k in crate::RECEIVER_SLOTS {
         v.push(Param::text(M, format!("coms/rx/{k}"), format!("COMS INPUT {}", k.to_uppercase())).read(A, format!("/rx/{k}/flow")).write(A, format!(r#"{{"rx": {{"{k}": $v}}}}"#)).on_air());
     }
     v
