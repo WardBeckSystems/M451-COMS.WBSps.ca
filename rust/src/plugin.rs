@@ -230,6 +230,44 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
 /// Tests the parameters. Why: each parameter must read a value of GET, and its POST body must parse.
 #[cfg(test)]
 mod tests {
+    /// The path of a matrix output follows its crosspoints (the SDP contract, host/tests/sdp_paths.rs): a source put
+    /// on AUX4 shows as an input of its hop, a second one adds to it, and both taken leave the hop idle again. The
+    /// state is set in memory (no POST, so coms.json is not touched). Why: the SDP and NMOS print this path.
+    /// AUX4 only: no other test makes a crosspoint onto it.
+    #[test]
+    fn the_path_follows_what_is_added_and_taken() {
+        use wbs_plugin::path::Input;
+        let set = |src: &str, on: bool, db: f64| {
+            wbs_rackio::lock(crate::state()).xp.insert((src.to_string(), "AUX4".to_string()), crate::Xp { on, db });
+        };
+        let flow = crate::flow_id("AUX4");
+        let empty = super::hop(&flow).expect("COMS makes wbs-coms-aux4");
+        assert!(empty.inputs.is_empty() && empty.idle, "nothing on AUX4: idle ({empty:?})");
+        assert!(empty.steps[0].contains("no crosspoint made"));
+
+        set("MXL67-2", true, -6.0);
+        let one = super::hop(&flow).unwrap();
+        assert_eq!(one.inputs, vec![Input::Flow("wbs-flow-ref-tone".into())]);
+        assert!(!one.idle && one.steps[0].contains("MXL67-2 -6.0 dB"), "{one:?}");
+
+        set("A3", true, 0.0);
+        let two = super::hop(&flow).unwrap();
+        assert_eq!(two.inputs, vec![Input::Flow("wbs-flow-ref-tone".into()), Input::Flow("wbs-faders-a3".into())]);
+        assert_ne!(two, one, "the hop must change when a source is added");
+
+        set("MXL67-2", false, -6.0);
+        let less = super::hop(&flow).unwrap();
+        assert_eq!(less.inputs, vec![Input::Flow("wbs-faders-a3".into())], "the source taken leaves the path");
+
+        set("A3", false, 0.0);
+        let taken = super::hop(&flow).unwrap();
+        assert!(taken.inputs.is_empty() && taken.idle, "all taken: idle again ({taken:?})");
+        assert!(super::hop("wbs-other").is_none());
+        let mut g = wbs_rackio::lock(crate::state());
+        g.xp.remove(&("MXL67-2".to_string(), "AUX4".to_string()));
+        g.xp.remove(&("A3".to_string(), "AUX4".to_string()));
+    }
+
     #[test]
     fn every_parameter_reads_a_value_and_its_body_parses() {
         let st = crate::status();
