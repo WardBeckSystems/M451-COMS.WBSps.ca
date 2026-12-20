@@ -57,12 +57,12 @@ eq(K2.keyPage('LINE2'), 0, 'a store that does not parse gives the first');
 // 4. The face uses it: one page of three cells, BACK / NEXT with their lamps from hiddenLive, a tap on the screen steps.
 const face = readFileSync(join(repo, 'web', 'index.ts'), 'utf8');
 for (const [what, re] of [
-  ['the M7887 draws one page of cells', /\[0, 1, 2\]\.flatMap\(\(j\): PanelItem\[\] => cellKeys\('LINE', n, keyPage\(`LINE\$\{n\}`\) \* PER_PAGE \+ j/],
+  ['the M7887 draws one page of cells', /\[0, 1, 2\]\.flatMap\(\(place\): PanelItem\[\] => cellKeys\('LINE', lineNumber, keyPage\(`LINE\$\{lineNumber\}`\) \* PER_PAGE \+ place/],
   ['BACK and NEXT keys', /key: 'page_back'[\s\S]*key: 'page_next'/],
-  ['their lamps from hiddenLive', /hiddenLive\(keyPage\(`LINE\$\{n\}`\), live\)/],
-  ['BACK / NEXT step the page', /setKeyPage\(d, pageStep\(keyPage\(d\), key === 'page_next' \? 1 : -1\)\)/],
+  ['their lamps from hiddenLive', /hiddenLive\(keyPage\(`LINE\$\{lineNumber\}`\), live\)/],
+  ['BACK / NEXT step the page', /setKeyPage\(endpoint, pageStep\(keyPage\(endpoint\), key === 'page_next' \? 1 : -1\)\)/],
   ['a tap on the screen steps', /setKeyPage\(panel, pageStep\(keyPage\(panel\), 1\)\)/],
-  ['the tape follows the page', /`LINE\$\{n\}\.\$\{k\}`\)[\s\S]{0,80}\(keyPage\(`LINE\$\{n\}`\)\)/],
+  ['the tape follows the page', /`LINE\$\{lineNumber\}\.\$\{page\}`\)[\s\S]{0,120}\(keyPage\(`LINE\$\{lineNumber\}`\)\)/],
   ['a hold drops on pointercancel', /'pointercancel'/],
 ]) if (!re.test(face)) bad.push(`web/index.ts: ${what} not found`);
 
