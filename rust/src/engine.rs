@@ -153,9 +153,9 @@ fn worker() {
                     }
                     if let Some(dev) = want.strip_prefix("hw:") {
                         if i.hw.is_none() {
-                            match Hw::open(dev) {
-                                Some(h) => { i.hw = Some(h); }
-                                None => errs.push(format!("{k}: {dev}: no parec")),
+                            match Hw::open(dev, k) {
+                                Ok(h) => { i.hw = Some(h); }
+                                Err(e) => errs.push(e),
                             }
                         }
                         let label = hw_inputs().iter().find(|x| x["id"] == want.as_str()).and_then(|x| x["label"].as_str().map(String::from)).unwrap_or_else(|| dev.to_string());

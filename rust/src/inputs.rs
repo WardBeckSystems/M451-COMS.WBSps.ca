@@ -45,6 +45,9 @@ pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 pub(crate) struct Hw {
     q: Arc<Mutex<std::collections::VecDeque<f64>>>,
     child: std::process::Child,
+    /// The capture as a link of the paths (`<source>` -> `hw:<source>`), held while parec runs. Why: the SDP contract
+    /// (user, 2026-12-19: "all pipewire and all hardware should be using SDP to signal connections").
+    _link: wbs_plugin::path::Link,
 }
 
 /// Stops parec. Why: a changed or removed receiver must not leave a parec running.
@@ -56,15 +59,28 @@ impl Drop for Hw {
 }
 
 impl Hw {
-    /// Starts parec on a PipeWire / PulseAudio source and a thread that fills the queue (max. 100 ms behind). Gives
-    /// None when parec does not start. Why: the engine opens `hw:` receivers with it.
-    pub(crate) fn open(source: &str) -> Option<Hw> {
+    /// Starts parec on a PipeWire / PulseAudio source for receiver `slot`, and a thread that fills the queue (max.
+    /// 100 ms behind). The capture is first a link of the paths, `<source>` -> `hw:<source>` (wbs_plugin::path::link):
+    /// a link that would close a loop (the source is fed by what this receive feeds: feedback) is refused, logged, and
+    /// parec is not started. Gives the reason when it does not start. Why: the engine opens `hw:` receivers with it.
+    pub(crate) fn open(source: &str, slot: &str) -> Result<Hw, String> {
         use std::io::Read;
+        let link = match wbs_plugin::path::link(source, &format!("flow:hw:{source}"), format!("COMS {slot} receive: parec")) {
+            Ok(l) => l,
+            Err(e) => {
+                refused(&format!("{slot}: {e}"));
+                return Err(format!("{slot}: {source}: refused, {e}"));
+            }
+        };
         let mut child = std::process::Command::new("parec")
             .args([format!("--device={source}"), "--format=s16le".into(), "--rate=48000".into(), "--channels=2".into(), "--latency-msec=20".into()])
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
-            .spawn().ok()?;
-        let mut out = child.stdout.take()?;
+            .spawn().map_err(|_| format!("{slot}: {source}: no parec"))?;
+        let Some(mut out) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{slot}: {source}: no parec"));
+        };
         let q: Arc<Mutex<std::collections::VecDeque<f64>>> = Arc::default();
         let w = q.clone();
         std::thread::Builder::new().name("coms-hw".into()).spawn(move || {
@@ -80,9 +96,38 @@ impl Hw {
                 let over = q.len().saturating_sub(RATE as usize / 10);
                 q.drain(..over);
             }
-        }).ok()?;
-        Some(Hw { q, child })
+        }).map_err(|_| format!("{slot}: {source}: no thread"))?;
+        Ok(Hw { q, child, _link: link })
     }
+}
+
+/// Logs a refused capture once while the reason stays the same. Why: the engine tries again each second.
+fn refused(why: &str) {
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let mut l = lock(&LAST);
+    if *l != why {
+        wbs_log::warn("coms", &format!("{why}: not captured"));
+        *l = why.to_string();
+    }
+}
+
+/// Gives the hop of a sound card receive `hw:<source>`: the link(s) into it, from the PipeWire source. None when it
+/// is not one, or not captured now. Why: the COMS outputs name `hw:<source>` as their input, and the path goes on
+/// through it to `pw:<source>` (plugin.rs `hop`).
+pub(crate) fn hw_hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
+    flow.strip_prefix("hw:")?;
+    let into: Vec<_> = wbs_plugin::path::links().into_iter().filter(|l| l.to == flow).collect();
+    if into.is_empty() {
+        return None;
+    }
+    let mut h = wbs_plugin::path::Hop::new();
+    for l in &into {
+        h = h.flow(l.from.clone());
+    }
+    for l in &into {
+        h = h.step(format!("{} ({} -> {})", l.what, l.from, l.to));
+    }
+    Some(h)
 }
 
 /// Gives the sound card inputs of this machine (the PipeWire / PulseAudio sources that are not monitors or the
@@ -273,6 +318,18 @@ impl In {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A capture that would close a loop (the sound card source is fed by its own receive) is refused before parec
+    /// starts; the receive is then not a link of the paths.
+    #[test]
+    fn a_looped_capture_is_refused_without_parec() {
+        let src = "wbs_test_coms_loop_src";
+        let back = wbs_plugin::path::link(&format!("flow:hw:{src}"), src, "test: the receive played back into its source").expect("a link");
+        let e = Hw::open(src, "stn9").err().expect("refused");
+        assert!(e.contains("refused"), "{e}");
+        assert!(hw_hop(&format!("hw:{src}")).is_none(), "no capture link");
+        drop(back);
+    }
 
     /// A reader near the head keeps its place; one behind by more than a block + `KEEP` lands `LAND` behind the
     /// block, once: the next block of a writer that comes a little early is no jump (Ward-Beck-Audio-Tap#35).

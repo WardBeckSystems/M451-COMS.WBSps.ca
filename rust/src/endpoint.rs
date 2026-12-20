@@ -348,12 +348,12 @@ pub fn run(kind: &str, n: u32) {
                 }
                 if let Some(dev) = want.strip_prefix("hw:") {
                     if rx.hw.is_none() {
-                        match Hw::open(dev) {
-                            Some(h) => {
+                        match Hw::open(dev, &slot) {
+                            Ok(h) => {
                                 rx.hw = Some(h);
                                 error.clear();
                             }
-                            None => error = format!("{slot}: {dev}: no parec"),
+                            Err(e) => error = e,
                         }
                     }
                     label = hw_inputs().iter().find(|x| x["id"] == want.as_str()).and_then(|x| x["label"].as_str().map(String::from)).unwrap_or_else(|| dev.to_string());

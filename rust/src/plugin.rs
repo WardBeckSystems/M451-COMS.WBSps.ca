@@ -82,6 +82,9 @@ pub fn plug() {
 /// Why: the XTM shows where the audio of each flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
+    if flow.starts_with("hw:") {
+        return crate::inputs::hw_hop(flow);
+    }
     let dst = flow.strip_prefix("wbs-coms-")?.to_ascii_uppercase();
     let st = crate::status();
     let rx = |k: &str| st["rx"][k]["flow"].as_str().unwrap_or("").to_string();
