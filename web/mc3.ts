@@ -20,7 +20,7 @@
  */
 
 import { App } from '../Microcom-Simulator/src/mc3/core/app';
-import type { WsLike } from '../Microcom-Simulator/src/mc3/core/engine';
+import type { WebSocketLike } from '../Microcom-Simulator/src/mc3/core/engine';
 import { CanvasRenderer } from '../Microcom-Simulator/src/mc3/canvas';
 import { keyOf } from '../Microcom-Simulator/src/mc3/webkeys';
 import { openEngineSocket } from '../Microcom-Simulator/src/local/socket';
@@ -63,7 +63,7 @@ function start(c: HTMLCanvasElement): void {
   const prod = (() => { try { return Number(localStorage.getItem('mc3.prod') ?? '1') - 1; } catch { return 0; } })();
   const a = new App({
     url: 'ws://microcom/ws',
-    factory: () => (engine === 'tap' ? new TapSocket() : openEngineSocket('ws://microcom/ws') as unknown as WsLike),
+    factory: () => (engine === 'tap' ? new TapSocket() : openEngineSocket('ws://microcom/ws') as unknown as WebSocketLike),
     server: '-',
     production: Number.isFinite(prod) ? prod : 0,
     host: {
@@ -75,16 +75,16 @@ function start(c: HTMLCanvasElement): void {
         setTimeout(() => URL.revokeObjectURL(url), 5000);
         return `${name} (download)`;
       },
-      quit: () => { a.rt.screen.fill(0, 0, 24, 79, 0x07); a.rt.screen.put(0, 0, 0x07, 'MicroCOM III terminated.'); },
+      quit: () => { a.runtime.screen.fill(0, 0, 24, 79, 0x07); a.runtime.screen.put(0, 0, 0x07, 'MicroCOM III terminated.'); },
     },
   });
   app = a;
-  a.eng.on(() => followMcr());
-  renderer = new CanvasRenderer(c, a.rt.screen);
-  let lastProd = a.ws.current;
-  a.rt.screen.onChange(() => {
-    if (a.ws.current === lastProd) return;
-    lastProd = a.ws.current;
+  a.engine.on(() => followMcr());
+  renderer = new CanvasRenderer(c, a.runtime.screen);
+  let lastProd = a.workspace.current;
+  a.runtime.screen.onChange(() => {
+    if (a.workspace.current === lastProd) return;
+    lastProd = a.workspace.current;
     try { localStorage.setItem('mc3.prod', String(lastProd + 1)); } catch { /* private window */ }
   });
   // While the screen has focus, the keys go to the software, not to the XTM's own shortcuts.
@@ -93,19 +93,19 @@ function start(c: HTMLCanvasElement): void {
     if (k === null) return;
     e.preventDefault();
     e.stopPropagation();
-    a.rt.push(k);
+    a.runtime.push(k);
   });
   c.addEventListener('paste', (e) => {
     e.preventDefault();
     const seg = new Intl.Segmenter('en', { granularity: 'grapheme' });
-    for (const s of seg.segment((e.clipboardData?.getData('text') ?? '').replace(/[\r\n]+/g, ''))) a.rt.push(s.segment);
+    for (const s of seg.segment((e.clipboardData?.getData('text') ?? '').replace(/[\r\n]+/g, ''))) a.runtime.push(s.segment);
   });
   c.addEventListener('mousedown', () => c.focus());
   fit();
-  a.rt.start();
+  a.runtime.start();
   void tapHasEngine().then((tap) => {
     engine = tap ? 'tap' : 'browser';
-    a.ctx.server = tap ? 'Ward-Beck Audio Tap' : 'this browser';
+    a.context.server = tap ? 'Ward-Beck Audio Tap' : 'this browser';
     void a.run();
   });
 }
@@ -189,7 +189,7 @@ export function showVenue(rack: string, key: string): string {
  */
 export function mcrVenue(): number {
   const mc = masterControl();
-  const c = mc === null ? undefined : app?.eng.facMeta[String(mc)]?.controls;
+  const c = mc === null ? undefined : app?.engine.facilityMetadata[String(mc)]?.controls;
   if (typeof c === 'number') return c;
   try { return Math.max(0, Number(localStorage.getItem('mc3.mcr') ?? '0') || 0); } catch { return 0; }
 }
@@ -217,7 +217,7 @@ function showMcr(f: number): void {
  */
 function followMcr(): void {
   const mc = masterControl();
-  const c = mc === null ? undefined : app?.eng.facMeta[String(mc)]?.controls;
+  const c = mc === null ? undefined : app?.engine.facilityMetadata[String(mc)]?.controls;
   if (typeof c === 'number') showMcr(c);
 }
 
@@ -243,7 +243,7 @@ export function venuePickerHtml(): string {
  */
 export async function setMcrVenue(f: number): Promise<string> {
   const tap = await tapHasEngine();
-  const ws: WsLike = tap ? new TapSocket() : (openEngineSocket('ws://microcom/ws') as unknown as WsLike);
+  const ws: WebSocketLike = tap ? new TapSocket() : (openEngineSocket('ws://microcom/ws') as unknown as WebSocketLike);
   return new Promise<string>((done) => {
     let over = false;
     const quit = (why: string) => {

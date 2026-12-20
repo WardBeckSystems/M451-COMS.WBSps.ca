@@ -6,7 +6,7 @@
  * Why a separate file: the transport to the Tap is one job, apart from the screen. mc3.ts uses it.
  */
 
-import type { WsLike } from '../Microcom-Simulator/src/mc3/core/engine';
+import type { WebSocketLike } from '../Microcom-Simulator/src/mc3/core/engine';
 import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: the matrix engine runs in the Tap. */
@@ -23,16 +23,16 @@ const CONNECTING = 0, OPEN = 1, CLOSING = 2, CLOSED = 3;
  *
  * Why: the software expects a WebSocket, and the Tap serves HTTP.
  */
-export class TapSocket implements WsLike {
+export class TapSocket implements WebSocketLike {
   /** The state of the socket, as a WebSocket's. Why: the software reads it. */
   readyState = CONNECTING;
-  /** Called when the socket is open. Why: WsLike. */
+  /** Called when the socket is open. Why: WebSocketLike. */
   onopen: ((ev: unknown) => void) | null = null;
-  /** Called with each message. Why: WsLike. */
+  /** Called with each message. Why: WebSocketLike. */
   onmessage: ((ev: { data: unknown }) => void) | null = null;
-  /** Called when the socket closes. Why: WsLike. */
+  /** Called when the socket closes. Why: WebSocketLike. */
   onclose: ((ev: unknown) => void) | null = null;
-  /** Called when the socket fails. Why: WsLike. */
+  /** Called when the socket fails. Why: WebSocketLike. */
   onerror: ((ev: unknown) => void) | null = null;
   /** The id of the connection in the Tap. Why: each call names it. */
   private id = 0;
@@ -83,7 +83,7 @@ export class TapSocket implements WsLike {
     }, 150);
   }
 
-  /** Sends a message to the engine. Why: WsLike. */
+  /** Sends a message to the engine. Why: WebSocketLike. */
   send(data: string): void {
     if (this.readyState !== OPEN) return;
     let msg: unknown;
@@ -100,7 +100,7 @@ export class TapSocket implements WsLike {
     this.onclose?.({});
   }
 
-  /** Closes the connection in the Tap and the socket. Why: WsLike. */
+  /** Closes the connection in the Tap and the socket. Why: WebSocketLike. */
   close(): void {
     if (this.readyState >= CLOSING) return;
     if (this.id) void this.call('close', { id: this.id });
