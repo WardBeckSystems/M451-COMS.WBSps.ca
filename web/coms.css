@@ -242,3 +242,5 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-anc-err:empty { display: none; }
 /* the dark half of FLICK dims the whole lamp, its glow with it: opacity only, the compositor runs it (XTM#74) */
 @keyframes coms-flick { 50% { opacity: 0.22; } }
+/* the M7886's TIMER A / TIMER B: the whole count in its window, never scrolled (user, 2026-12-21) */
+.coms-mod .coms-screen[data-coms-timer] svg { width: 100% !important; height: 100% !important; min-width: 0; flex: 0 0 auto; animation: none; transform: none; }

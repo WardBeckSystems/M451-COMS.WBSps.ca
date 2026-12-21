@@ -75,6 +75,7 @@ import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../.
 import { openDotKeyboard, type DotKeyboard } from '../../src/views/xtm/lib/dot-keyboard';
 import { editTape, maskingTape, tapeBusy, tapeStore, type TapeStore } from '../../src/modules/masking-tape';
 import { mountMc3, setMcrVenue, venuePickerHtml } from './mc3';
+import { timerCount, watchTimers } from '../../src/app/timer-feed';
 import { captioner, c303Html, c304Html, paintCaptions, pressCaptions, captionsApiOf } from '../../src/app/captioner-feed';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
 import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
@@ -534,7 +535,13 @@ function flick(lamp: HTMLElement | null, held?: Promise<void>): void {
  */
 const turretExtra = (turretNumber: number) => {
   const name = names[`STN${turretNumber}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
-  return `<div class="coms-grille" style="${box(9, 118, 93, 70)}" aria-hidden="true"></div>`
+  // TIMER A and TIMER B above the speaker, which is shorter for them; a piece of masking tape to the left of each
+  // (user, 2026-12-21: "the speaker needs to be shorter and the timer A and Timer B need to be above it … to the left
+  // of them is two masking tape pieces")
+  const timers = ['A', 'B'].map((letter, row) => numbers(9, 127 - row * 13, 40, 116 - row * 13, [`TIMER ${letter}`], `STN${turretNumber}.timer${letter}`)
+    + screenTall(42, 127 - row * 13, 93, 116 - row * 13, timerCount(row), `TIMER ${letter}: its count, sent as LTC (wbs-ltc-timer-${letter.toLowerCase()})`, 9, 'red')
+      .replace('class="coms-screen coms-full"', `class="coms-screen coms-full" data-coms-timer="${row}"`)).join('');
+  return `<div class="coms-grille" style="${box(9, 101, 93, 70)}" aria-hidden="true"></div>${timers}`
     // the C304 under the grille: the remote of its captioner, on the terminal (user, 2026-12-16)
     + c304Html(`stn${turretNumber}`, box(9, 67.5, 93, 56.5))
     // Yellow = the label of the user: click it to name the turret (user, 2026-12-09: "if its yellow you can change the
@@ -1033,14 +1040,29 @@ export class ComsView {
     registerApiHover((element) => this.apiOf(element));
     // lazy: a frame loop only while on screen, and it draws only when the TAP said something new (or the rack was drawn
     // again)
+    watchTimers(seen);
     shownFrames(seen, () => {
       this.vanes();
+      this.timerCounts();
       if (coms.stamp === this.stamp && this.element.firstElementChild === this.drawn) return;
       this.stamp = coms.stamp;
       this.drawn = this.element.firstElementChild;
       this.paint();
     });
     return this;
+  }
+
+  /** Draws each turret's TIMER A and TIMER B count when it changed. Why: they run between the COMS states. */
+  private timerCounts(): void {
+    this.element.querySelectorAll<HTMLElement>('[data-coms-timer]').forEach((screenElement) => {
+      const row = Number(screenElement.dataset.comsTimer);
+      const count = timerCount(row);
+      if (screenElement.dataset.count === count) return;
+      screenElement.dataset.count = count;
+      const drawn = document.createElement('div');
+      drawn.innerHTML = screenTall(0, 0, 0, 0, count, '', 9, 'red');
+      screenElement.innerHTML = drawn.firstElementChild!.innerHTML;
+    });
   }
 
   /**
