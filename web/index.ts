@@ -287,7 +287,7 @@ const KNOB_HEIGHT = 106, CUE_HEIGHT = 89, LAMP_HEIGHT = 115.5;
  */
 const NDI_LINES = 4;
 /** Tells if LINE n is on NDI now: its receiver takes `NDI RX` n. Why: the NDI key's lamp (if it glows it goes). */
-const onNdi = (lineNumber: number) => coms.s.rx[`line${lineNumber}` as ReceiverSlot]?.flow === `wbs-ndi-rx${lineNumber}`;
+const onNdi = (lineNumber: number) => coms.state.rx[`line${lineNumber}` as ReceiverSlot]?.flow === `wbs-ndi-rx${lineNumber}`;
 /**
  * Gives the two keys of cell i of a line or panel (kind k, number n): what the cell is assigned to (web/keys.ts),
  * else its default (its line; PARTY over TALK in its own cell; ALL in the ninth).
@@ -438,7 +438,7 @@ const widePanel = (panelNumber: number): Panel => ({
  * module. Why: onPanel adds them.
  */
 const widePanelExtra = (panelNumber: number) => {
-  const received = coms.s.rx[`pnl${panelNumber}` as ReceiverSlot];
+  const received = coms.state.rx[`pnl${panelNumber}` as ReceiverSlot];
   const input = coms.online ? (received?.label || received?.flow || '-') : 'NO TAP';
   const name = names[`PNL${panelNumber}`]; // the M7880 panel's own name (user, 2026-12-09: "the announcer turrets and the panels and the intercoms are all different panels")
   // one line of eight letters the window's whole height (it was two small rows), as the turret's name; nothing
@@ -570,7 +570,7 @@ const KIND_WORD: Record<Kind, string> = { LINE: 'LINE', PNL: 'PANEL', STN: 'TURR
  * for this user's panel"). Why: the CUE screen.
  */
 const cueName = (kind: Kind, panelNumber: number) => {
-  const cue = coms.s.rx[cueSlot(kind, panelNumber)];
+  const cue = coms.state.rx[cueSlot(kind, panelNumber)];
   return cue?.flow ? (cue.label || cue.flow) : 'PROGRAM';
 };
 /**
@@ -586,7 +586,7 @@ const cueScreen = (kind: Kind, panelNumber: number, left: number, top: number, r
  * own (LINE n, `PNL n`, `STN n`). Why: the `RX` pick.
  */
 const receiverHit = (kind: Kind, panelNumber: number, left: number, top: number, right: number, bottom: number) => {
-  const received = coms.s.rx[receiverSlot(kind, panelNumber)];
+  const received = coms.state.rx[receiverSlot(kind, panelNumber)];
   return `<div class="coms-pick coms-rx-hit" data-coms-pick="${receiverSlot(kind, panelNumber)}" role="button" tabindex="0" style="${box(left, top, right, bottom)}" title="${escapeHtml(`RX: ${KIND_WORD[kind]} ${panelNumber} receives ${received?.flow ? (received.label || received.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
 };
 /**
@@ -599,14 +599,14 @@ const others = (kind: Kind, panelNumber: number) => LINES.filter((otherNumber) =
  * screens of the banks.
  */
 const shortName = (kind: Kind, panelNumber: number) => {
-  const label = names[`${kind}${panelNumber}`] ?? coms.s.rx[receiverSlot(kind, panelNumber)]?.label ?? '';
+  const label = names[`${kind}${panelNumber}`] ?? coms.state.rx[receiverSlot(kind, panelNumber)]?.label ?? '';
   // At most 8 letters: two rows of 4 on the key (screen rows 2).
   const text = dotMatrixText(label).trim().replace(/\s+/g, ' ');
   return text ? text.slice(0, 9) : `${kind[0]}${panelNumber}`;
 };
 /** Gives the top of a line's face: its yellow name screen, the CUE screen and the `RX` pick. Why: the M451 (its user's line). */
 const topExtra = (lineNumber: number) => {
-  const received = coms.s.rx[`line${lineNumber}` as ReceiverSlot];
+  const received = coms.state.rx[`line${lineNumber}` as ReceiverSlot];
   const input = coms.online ? (received?.label || received?.flow || '-') : 'NO TAP';
   const name = names[`LINE${lineNumber}`];
   // LINE n when nothing is received, not a lone dash (user, 2026-12-13: "ditto here big letters")
@@ -617,7 +617,7 @@ const topExtra = (lineNumber: number) => {
 };
 /** Gives the screens and strips of the M494. Why: onPanel adds them. */
 const lineModuleExtra = (lineNumber: number) => {
-  const received = coms.s.rx[`line${lineNumber}` as ReceiverSlot];
+  const received = coms.state.rx[`line${lineNumber}` as ReceiverSlot];
   const input = coms.online ? (received?.label || received?.flow || '-') : 'NO TAP';
   const name = names[`LINE${lineNumber}`];
   // LINE n when nothing is received, not a lone dash (user, 2026-12-13: "ditto here big letters")
@@ -783,7 +783,7 @@ const inputName = (input: string) => (!input ? '-' : ROUTER_NAME[input] ?? (inpu
  * order screens.
  */
 const orderOf = (ifbNumber: number): string[] => {
-  const feed = coms.s.ifb[ifbNumber - 1];
+  const feed = coms.state.ifb[ifbNumber - 1];
   return feed?.order ?? (feed ? [feed.bus, ...BUSES.filter((bus) => bus !== feed.bus)] : []);
 };
 /**
@@ -791,7 +791,7 @@ const orderOf = (ifbNumber: number): string[] => {
  * IFB_PANEL's extras.
  */
 const ifbOrder = (ifbNumber: number) => {
-  const feed = coms.s.ifb[ifbNumber - 1];
+  const feed = coms.state.ifb[ifbNumber - 1];
   const order = orderOf(ifbNumber);
   return Array.from({ length: IFB_ORDER }, (_, place) => {
     const input = order[place] ?? '';
@@ -805,7 +805,7 @@ const ifbOrder = (ifbNumber: number) => {
  * Why: the list of an order screen.
  */
 const orderChoices = (): DotChoice[] => {
-  const all = coms.s.ifb_inputs?.length ? coms.s.ifb_inputs : [...BUSES, ...SOURCES];
+  const all = coms.state.ifb_inputs?.length ? coms.state.ifb_inputs : [...BUSES, ...SOURCES];
   return [{ value: '', label: '- none -' }, ...all.map((input): DotChoice => ({
     value: input, label: inputName(input),
     group: BUSES.includes(input) ? 'BUSES' : input.startsWith('LINE') ? 'INTERCOM LINES' : input.startsWith('PNL') ? 'PANELS' : input.startsWith('STN') ? 'TURRETS' : input.startsWith('MXL67') ? 'ROUTER' : 'M451',
@@ -844,7 +844,7 @@ const testExtra = (testModule: number) => TEST_COLUMNS.map((column, place) => {
  * same way.
  */
 function knobOf(moduleId: string, key: string): { panelKnob: PanelKnob; get: () => number; set: (value: number) => void } | null {
-  const state = coms.s;
+  const state = coms.state;
   if (moduleId === 'M451' && key === 'threshold_db') return { panelKnob: THRESHOLD, get: () => state.threshold_db, set: (value) => coms.set({ threshold_db: value }) };
   if (moduleId === 'M451' && key === 'level_db') return { panelKnob: LEVEL, get: () => state.level_db, set: (value) => coms.set({ level_db: value }) };
   const line = /^(M494|M7880|M7888)\.(\d)$/.exec(moduleId);
@@ -902,7 +902,7 @@ const fedColour = (turretNumber: number, at: number): string | undefined => {
  * Why: the label travels with the stream (user, 2026-12-12: "the masking tape of the SDP should also travel").
  */
 const turretSdpTapes = (): Record<string, { text: string; col: string }> => Object.fromEntries(LINES.flatMap((turretNumber) => {
-  const turret = coms.s.stn[turretNumber - 1];
+  const turret = coms.state.stn[turretNumber - 1];
   const text = fed(turretNumber, 1).slice(1), colour = fedColour(turretNumber, 1) ?? '';
   return [turret?.mic_flow ?? `wbs-coms-mic${turretNumber}`, turret?.flow ?? `wbs-coms-stn${turretNumber}`].map((flow) => [flow, { text, col: colour }]);
 }));
@@ -1070,7 +1070,7 @@ export class ComsView {
    * each receiver drawer.
    */
   private pick(slot: ReceiverSlot, name: string): string {
-    const current = coms.s.rx[slot]?.flow ?? '', currentLabel = coms.s.rx[slot]?.label ?? '';
+    const current = coms.state.rx[slot]?.flow ?? '', currentLabel = coms.state.rx[slot]?.label ?? '';
     const { attr: attributes, opts: optionsHtml } = flowOptions('coms', (flow) => flow.id.startsWith('wbs-coms-'), current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` });
     const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeHtml(current)}" selected>${escapeHtml(currentLabel || current)}</option>` : '';
     return `<select class="ir-rx-pick"${attributes} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${escapeHtml(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${optionsHtml}</select>`;
@@ -1129,15 +1129,15 @@ export class ComsView {
     if (dotMenuOpenFrom(screenElement)) { closeDotMenu(); return true; }
     if (!coms.online) return true;
     const slot = screenElement.dataset.comsPick as ReceiverSlot, cue = /cue\d$/.test(slot);
-    const current = coms.s.rx[slot]?.flow ?? '';
+    const current = coms.state.rx[slot]?.flow ?? '';
     const choices: DotChoice[] = [
       { value: '', label: cue ? 'PROGRAM' : '- none -' },
       // ungrouped, so it opens as the STREAM MANAGER: families, and type to filter (user, 2026-12-09: "this program
       // should be a search list with filter")
-      ...(coms.s.hw_inputs ?? []).map((input): DotChoice => ({ value: input.id, label: `SOUND CARD ${input.label}` })),
+      ...(coms.state.hw_inputs ?? []).map((input): DotChoice => ({ value: input.id, label: `SOUND CARD ${input.label}` })),
       ...racks.flows.filter((flow) => !flow.id.startsWith('wbs-coms-')).map((flow): DotChoice => ({ value: flow.id, label: `${flow.label} (${flow.channels})`, title: `${flow.channels} ch · ${flow.rate / 1000} kHz` })),
     ];
-    if (current && !choices.some((choice) => choice.value === current)) choices.push({ value: current, label: coms.s.rx[slot]?.label || current });
+    if (current && !choices.some((choice) => choice.value === current)) choices.push({ value: current, label: coms.state.rx[slot]?.label || current });
     // its title: whose input it is (`LINE 3 RX`, `PANEL 3 CUE`, `TURRET 3 MIC`)
     const [, slotKind = '', slotNumber = ''] = /^([a-z]+?)(?:cue)?(\d)$/.exec(slot.startsWith('cue') ? `line${slot.slice(3)}` : slot) ?? [];
     const who = { line: 'LINE', pnl: 'PANEL', stn: 'TURRET' }[slotKind] ?? slotKind.toUpperCase();
@@ -1176,7 +1176,7 @@ export class ComsView {
     const groupMatch = /^SP(2?)M(\d+)\.(\d+)$/.exec(screenElement.dataset.comsName!);
     const keyboardFor = (nameKey: string): DotKeyboard => ({ title: groupMatch ? `SUPER PANEL ${groupMatch[1] ? 2 : 1} GROUP ${+groupMatch[3]! * SUPER_MODULES + +groupMatch[2]!}` : `${what[kind] ?? kind} ${nameKey.slice(kind.length)}`, value: names[nameKey] ?? '', max: longest,
       // T9 offers the names on the panels first: the lines' names and what they receive
-      words: [...Object.values(names), ...Object.values(coms.s.rx).map((receiver) => receiver?.label ?? '')].filter(Boolean) as string[], done: (value) => { setName(nameKey, value); this.render(); },
+      words: [...Object.values(names), ...Object.values(coms.state.rx).map((receiver) => receiver?.label ?? '')].filter(Boolean) as string[], done: (value) => { setName(nameKey, value); this.render(); },
       neighbour: (direction) => { if (groupMatch) return null; const neighbourNumber = +nameKey.slice(kind.length) + direction; return neighbourNumber >= 1 && neighbourNumber <= LINES.length ? keyboardFor(`${kind}${neighbourNumber}`) : null; } });
     openDotKeyboard(keyboardFor(screenElement.dataset.comsName!));
     return true;
@@ -1294,7 +1294,7 @@ export class ComsView {
     if (fedNow !== this.fedDrawn) { this.fedDrawn = fedNow; this.chainRacks.forEach((chainRack) => chainRack.redraw()); }
     // the turrets' tapes into the SDP of their streams, when they change (and again when the Tap comes back)
     if (coms.online) { const tapesJson = JSON.stringify(turretSdpTapes()); if (tapesJson !== this.sdpTapes) { this.sdpTapes = tapesJson; coms.tapes(JSON.parse(tapesJson)); } } else this.sdpTapes = '';
-    const state = coms.s;
+    const state = coms.state;
     const talkSide = onPanel(intercomKeys(panelHtml({ id: 'M451' }, M451_PANEL, {
       op_talk: state.op_talk, prod_talk: state.prod_talk, slate: state.slate, threshold_db: state.threshold_db, level_db: state.level_db,
       ...Object.fromEntries(BUSES.map((bus) => [`to_${bus}`, coms.crosspoint('TALK', bus).on])),
@@ -1499,7 +1499,7 @@ export class ComsView {
     if (crosspoint) { coms.set({ xp: { src: crosspoint.dataset.src!, dst: crosspoint.dataset.dst!, on: !coms.crosspoint(crosspoint.dataset.src!, crosspoint.dataset.dst!).on } }); this.render(); return; }
     const keyButton = (clickEvent.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
     if (!keyButton) return;
-    const moduleId = keyButton.dataset.irMod!, key = keyButton.dataset.irKey!, state = coms.s;
+    const moduleId = keyButton.dataset.irMod!, key = keyButton.dataset.irKey!, state = coms.state;
     if (moduleId === 'M451') {
       if (key === 'op_talk' || key === 'prod_talk' || key === 'slate') coms.set({ [key]: !state[key] });
       else if (key === 'to_ALL') coms.set({ all: !BUSES.every((bus) => coms.crosspoint('TALK', bus).on) });
@@ -1512,7 +1512,7 @@ export class ComsView {
     } else if (moduleId.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (clickEvent as MouseEvent).detail === 0) { const turretNumber = +moduleId.slice(5); coms.set({ stn: { n: turretNumber, flick: true } }); coms.set({ stn: { n: turretNumber, flick: false } }); }
-      if (key === 'flick' && (clickEvent as MouseEvent).detail === 0 && coms.s.stn[+moduleId.slice(5) - 1]?.flick === undefined) flick(keyButton.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
+      if (key === 'flick' && (clickEvent as MouseEvent).detail === 0 && coms.state.stn[+moduleId.slice(5) - 1]?.flick === undefined) flick(keyButton.closest('.coms-mod')?.querySelector<HTMLElement>('.coms-tally') ?? null);
       return;
     } else if (/^(M494|M7880|M7888)\./.test(moduleId)) {
       // the M494's (M7887) and M7888's keys on LINE n, the M7880's on `PNL n`
@@ -1568,7 +1568,7 @@ export class ComsView {
     if (flickKey) {
       flickKey.classList.add('active');
       flickKey.setPointerCapture(pointerEvent.pointerId);
-      if (coms.online && coms.s.stn[+flickKey.dataset.irMod!.slice(5) - 1]?.flick !== undefined) {
+      if (coms.online && coms.state.stn[+flickKey.dataset.irMod!.slice(5) - 1]?.flick !== undefined) {
         const turretNumber = +flickKey.dataset.irMod!.slice(5);
         coms.set({ stn: { n: turretNumber, flick: true } });
         const up = () => { flickKey.classList.remove('active'); coms.set({ stn: { n: turretNumber, flick: false } }); };
@@ -1645,7 +1645,7 @@ export class ComsView {
 
   /** Paints the lamps and the bars each frame that the tab shows. Why: the meters and keys follow the Tap. */
   private paint(): void {
-    const state = coms.s, online = coms.online;
+    const state = coms.state, online = coms.online;
     const hot = (decibels: number | undefined) => (decibels ?? -120) > -50;
     const lamps: Record<string, Record<string, boolean>> = {
       M451: { op: state.op_talk, prod: state.prod_talk, slate: state.slate, gr: state.gr_db > 0.5 },
@@ -1721,7 +1721,7 @@ export class ComsView {
     }
     if (hovered.matches('select[data-coms-rx]')) {
       const slot = hovered.dataset.comsRx!;
-      return post(`${slot} receiver`, coms.s.rx[slot as ReceiverSlot]?.label || 'nothing', 'any MXL flow: GET /api/racks/flows', { rx: { [slot]: (hovered as HTMLSelectElement).value || '<flow id>' } }, `rx.${slot}`);
+      return post(`${slot} receiver`, coms.state.rx[slot as ReceiverSlot]?.label || 'nothing', 'any MXL flow: GET /api/racks/flows', { rx: { [slot]: (hovered as HTMLSelectElement).value || '<flow id>' } }, `rx.${slot}`);
     }
     const moduleId = hovered.dataset.irMod, key = hovered.dataset.irKey;
     if (!moduleId || !key) return null;
@@ -1734,11 +1734,11 @@ export class ComsView {
     if (moduleId === 'M451') {
       if (key === 'to_ALL') return post('ALL', String(BUSES.every((bus) => coms.crosspoint('TALK', bus).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');
       if (key.startsWith('to_')) { const bus = key.slice(3); return post(`TALK to ${nice(bus)}`, String(coms.crosspoint('TALK', bus).on), 'true | false', { xp: { src: 'TALK', dst: bus, on: !coms.crosspoint('TALK', bus).on } }, `xp["TALK>${bus}"]`); }
-      const value = (coms.s as any)[key];
+      const value = (coms.state as any)[key];
       return post(key.replace('_', ' ').toUpperCase(), String(value), 'true | false', { [key]: !value }, key);
     }
     if (moduleId.startsWith('M7886.')) {
-      const turretNumber = +moduleId.slice(6), turret = coms.s.stn[turretNumber - 1]!;
+      const turretNumber = +moduleId.slice(6), turret = coms.state.stn[turretNumber - 1]!;
       if (key === 'talkback') return post('TALKBACK', String(turret.talkback), 'momentary: true while held', { stn: { n: turretNumber, talkback: true } }, `stn[${turretNumber - 1}].talkback`);
       return post(key === 'mic_on' ? 'MIC ON' : 'MIC OFF', turret.mic ? 'mic on' : 'mic off', 'mic: true | false', { stn: { n: turretNumber, mic: key === 'mic_on' } }, `stn[${turretNumber - 1}].mic`);
     }

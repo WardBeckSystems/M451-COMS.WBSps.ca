@@ -93,7 +93,7 @@ const blank = (): Coms => ({
 /** The client of /api/coms: it polls, keeps the state, and sends changes. Why: all COMS faces share one client. */
 class ComsClient {
   /** The last state. Why: the faces read it. */
-  s: Coms = blank();
+  state: Coms = blank();
   /** True while the Tap replies. Why: the faces say 'no TAP' when it does not. */
   online = false;
   /** Counts the Tap's replies. Why: a view draws its lamps and meters again only when this changes. */
@@ -118,7 +118,7 @@ class ComsClient {
   watch(element: Element): void { this.timer.watch(element); }
 
   /** Gives a crosspoint (off at 0 decibels when not set). Why: most crosspoints are not in the reply. */
-  crosspoint(source: string, destination: string): Xp { return this.s.xp[`${source}>${destination}`] ?? { on: false, db: 0 }; }
+  crosspoint(source: string, destination: string): Xp { return this.state.xp[`${source}>${destination}`] ?? { on: false, db: 0 }; }
 
   /**
    * Gets the state from the Tap. It tells the listeners when something other than the meters changed. Why: the faces
@@ -129,7 +129,7 @@ class ComsClient {
     this.busy = true;
     try {
       const reply: Partial<Coms> = await (await fetch(`${DAEMON}/api/coms`, { cache: 'no-store' })).json();
-      this.s = { ...blank(), ...reply };
+      this.state = { ...blank(), ...reply };
       this.online = true;
       this.stamp++;
     } catch {
@@ -139,7 +139,7 @@ class ComsClient {
       this.busy = false;
     }
     // Draw again when something other than the meters changed.
-    const { src_dbfs: _sourceLevels, dst_dbfs: _destinationLevels, gr_db: _reduction, ...rest } = this.s;
+    const { src_dbfs: _sourceLevels, dst_dbfs: _destinationLevels, gr_db: _reduction, ...rest } = this.state;
     const shape = JSON.stringify({ ...rest, ifb: rest.ifb.map((ifb) => [ifb.order ?? ifb.bus, ifb.depth_db]), stn: rest.stn.map(({ dbfs: _level, flick: _flick, ...turret }) => turret) });
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
@@ -153,18 +153,18 @@ class ComsClient {
     if (body.xp) {
       const crosspointChange = body.xp;
       const name = `${crosspointChange.src}>${crosspointChange.dst}`;
-      this.s.xp[name] = { ...this.crosspoint(crosspointChange.src, crosspointChange.dst), ...(crosspointChange.on !== undefined ? { on: crosspointChange.on } : {}), ...(crosspointChange.db !== undefined ? { db: crosspointChange.db } : {}) };
+      this.state.xp[name] = { ...this.crosspoint(crosspointChange.src, crosspointChange.dst), ...(crosspointChange.on !== undefined ? { on: crosspointChange.on } : {}), ...(crosspointChange.db !== undefined ? { db: crosspointChange.db } : {}) };
     }
     // Show an IFB's interrupt input on its screen at once.
     const ifbChange = body.ifb;
-    if (ifbChange?.slot && ifbChange.input !== undefined) { const ifb = this.s.ifb[ifbChange.n - 1]; if (ifb) { ifb.order = [...(ifb.order ?? [])]; ifb.order[ifbChange.slot - 1] = ifbChange.input; this.shape = ''; this.emit(); } }
+    if (ifbChange?.slot && ifbChange.input !== undefined) { const ifb = this.state.ifb[ifbChange.n - 1]; if (ifb) { ifb.order = [...(ifb.order ?? [])]; ifb.order[ifbChange.slot - 1] = ifbChange.input; this.shape = ''; this.emit(); } }
     // Show a turret's key or level on its face at once.
     const st = body.stn;
-    if (st) { const turret = this.s.stn[st.n - 1]; if (turret) { Object.assign(turret, st); turret.open = turret.mic || turret.talkback; } }
-    for (const name of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (name in body) (this.s as any)[name] = body[name];
+    if (st) { const turret = this.state.stn[st.n - 1]; if (turret) { Object.assign(turret, st); turret.open = turret.mic || turret.talkback; } }
+    for (const name of ['op_talk', 'prod_talk', 'slate', 'threshold_db', 'level_db'] as const) if (name in body) (this.state as any)[name] = body[name];
     this.stamp++; // Show it at once.
     void fetch(`${DAEMON}/api/coms`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(async (response) => { if (response.ok) { this.s = { ...blank(), ...(await response.json()) }; this.stamp++; } })
+      .then(async (response) => { if (response.ok) { this.state = { ...blank(), ...(await response.json()) }; this.stamp++; } })
       .catch(() => {})
       .finally(() => { this.shape = ''; void this.poll(); });
     return null;

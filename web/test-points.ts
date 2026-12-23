@@ -33,9 +33,9 @@ export const setTest = (meter: number, point: string) => {
 /** Gives the level of a test point, in dBFS. Why: the VU needle. */
 export const testDbfs = (point: string): number => {
   const [kind, name] = [point.slice(0, 3), point.slice(4)];
-  if (kind === 'src') return coms.s.src_dbfs[name] ?? -120;
-  if (kind === 'dst') return coms.s.dst_dbfs[name] ?? -120;
-  if (kind === 'ifb') return coms.s.ifb[+name - 1]?.dbfs ?? -120;
+  if (kind === 'src') return coms.state.src_dbfs[name] ?? -120;
+  if (kind === 'dst') return coms.state.dst_dbfs[name] ?? -120;
+  if (kind === 'ifb') return coms.state.ifb[+name - 1]?.dbfs ?? -120;
   return -120;
 };
 /** Gives the short name of a test point for the VU's screen. Why: the screen tells what the VU reads. */
