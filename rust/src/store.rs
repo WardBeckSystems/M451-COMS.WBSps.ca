@@ -4,7 +4,7 @@
 //! Why a separate file: the store is one job. lib.rs calls `save` after each POST, and engine.rs calls `restore` at
 //! the start.
 
-use crate::{ifb_default, ifb_input_ok, state, Coms, Crosspoint, DESTS, IFBS, IFB_ORDER, LINES, RECEIVER_SLOTS, SOURCES};
+use crate::{ifb_default, ifb_input_ok, state, Coms, Crosspoint, DESTINATIONS, IFBS, IFB_ORDER, LINES, RECEIVER_SLOTS, SOURCES};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use wbs_rackio::lock;
@@ -23,100 +23,100 @@ pub(crate) fn save() {
     if cfg!(test) {
         return; // The tests do not change the saved rack.
     }
-    let g = lock(state());
-    let xp: Map<String, Value> = g.crosspoints.iter().map(|((s, d), x)| (format!("{s}>{d}"), json!({"on": x.on, "db": x.decibels}))).collect();
-    let v = json!({
+    let coms = lock(state());
+    let crosspoints: Map<String, Value> = coms.crosspoints.iter().map(|((source, destination), crosspoint)| (format!("{source}>{destination}"), json!({"on": crosspoint.on, "db": crosspoint.decibels}))).collect();
+    let saved = json!({
         "layout": LAYOUT,
-        "rx": g.receivers, "threshold_db": g.threshold_decibels, "level_db": g.level_decibels, "xp": xp,
-        "ifb": g.ifb.iter().map(|f| json!({"order": f.order, "depth_db": f.depth_decibels})).collect::<Vec<_>>(),
-        "stn": g.turrets.iter().map(|t| json!({"mic": t.microphone_on, "spk_db": t.speaker_decibels, "hs_l_db": t.headset_left_decibels, "hs_r_db": t.headset_right_decibels, "dim_db": t.dim_decibels})).collect::<Vec<_>>(),
+        "rx": coms.receivers, "threshold_db": coms.threshold_decibels, "level_db": coms.level_decibels, "xp": crosspoints,
+        "ifb": coms.ifb.iter().map(|ifb| json!({"order": ifb.order, "depth_db": ifb.depth_decibels})).collect::<Vec<_>>(),
+        "stn": coms.turrets.iter().map(|turret| json!({"mic": turret.microphone_on, "spk_db": turret.speaker_decibels, "hs_l_db": turret.headset_left_decibels, "hs_r_db": turret.headset_right_decibels, "dim_db": turret.dim_decibels})).collect::<Vec<_>>(),
     });
-    drop(g);
-    if let Err(e) = std::fs::write(file(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
-        wbs_log::warn("coms", &format!("could not save {}: {e}", file().display()));
+    drop(coms);
+    if let Err(error) = std::fs::write(file(), serde_json::to_string_pretty(&saved).unwrap_or_default()) {
+        wbs_log::warn("coms", &format!("could not save {}: {error}", file().display()));
     }
 }
 
 /// Loads coms.json into the state, when it is there. Why: `start` calls it before the worker runs.
 pub(crate) fn restore() {
     let Ok(text) = std::fs::read_to_string(file()) else { return };
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
-    load(&mut lock(state()), &v);
+    let Ok(saved) = serde_json::from_str::<Value>(&text) else { return };
+    load(&mut lock(state()), &saved);
 }
 
 /// Loads a saved rack into the state. Values outside their ranges are clamped.
 ///
 /// A save from before each panel was its own endpoint has no "layout": 2. Then the turret was the far end of LINE n:
-/// its mic was the line's receive, and it heard the line's transmit. For such a save:
-/// - The mic of each turret is the receiver of its line again (wbs-coms-mic<n> carries the same voice).
-/// - The turret hears what its line heard (each X>LINE n crosspoint also makes X>STN n).
-/// - The panels (PNL n) start new.
+/// its microphone was the line's receive, and it heard the line's transmit. For such a save:
+/// - The microphone of each turret is the receiver of its line again (wbs-coms-mic<n> carries the same voice).
+/// - The turret hears what its line heard (each X>LINE n crosspoint also makes X>`STN n`).
+/// - The panels (`PNL n`) start new.
 ///
-/// MIC ON is never restored (user decision, COMS#4): every turret that has a saved state or a patched receiver
-/// starts with MIC OFF, its M755 lamp green. The levels, receivers and crosspoints come back as saved. The save still
+/// `MIC ON` is never restored (user decision, COMS#4): every turret that has a saved state or a patched receiver
+/// starts with `MIC OFF`, its M755 lamp green. The levels, receivers and crosspoints come back as saved. The save still
 /// writes `mic` for the .WBS file and for readers.
 ///
-/// Why: a user's old rack must load without a loss, and a hot mic with nobody at the turret is the larger risk.
-pub(crate) fn load(g: &mut Coms, v: &Value) {
-    if let Some(Value::Object(rx)) = v.get("rx") {
-        for (k, f) in rx {
-            if RECEIVER_SLOTS.contains(&k.as_str()) {
-                g.receivers.insert(k.clone(), f.as_str().unwrap_or_default().to_string());
+/// Why: a user's old rack must load without a loss, and a hot microphone with nobody at the turret is the larger risk.
+pub(crate) fn load(coms: &mut Coms, saved: &Value) {
+    if let Some(Value::Object(receivers)) = saved.get("rx") {
+        for (key, flow) in receivers {
+            if RECEIVER_SLOTS.contains(&key.as_str()) {
+                coms.receivers.insert(key.clone(), flow.as_str().unwrap_or_default().to_string());
             }
         }
     }
-    if let Some(t) = v.get("threshold_db").and_then(Value::as_f64) { g.threshold_decibels = t.clamp(-40.0, 0.0); }
-    if let Some(t) = v.get("level_db").and_then(Value::as_f64) { g.level_decibels = t.clamp(-20.0, 10.0); }
-    if let Some(Value::Object(xp)) = v.get("xp") {
-        for (k, x) in xp {
-            let Some((s, d)) = k.split_once('>') else { continue };
-            if SOURCES.contains(&s) && DESTS.contains(&d) {
-                let on = x.get("on").and_then(Value::as_bool).unwrap_or(false);
-                let db = x.get("db").and_then(Value::as_f64).unwrap_or(0.0).clamp(-60.0, 10.0);
-                g.crosspoints.insert((s.into(), d.into()), Crosspoint { on, decibels: db });
+    if let Some(level) = saved.get("threshold_db").and_then(Value::as_f64) { coms.threshold_decibels = level.clamp(-40.0, 0.0); }
+    if let Some(level) = saved.get("level_db").and_then(Value::as_f64) { coms.level_decibels = level.clamp(-20.0, 10.0); }
+    if let Some(Value::Object(crosspoints)) = saved.get("xp") {
+        for (key, crosspoint) in crosspoints {
+            let Some((source, destination)) = key.split_once('>') else { continue };
+            if SOURCES.contains(&source) && DESTINATIONS.contains(&destination) {
+                let on = crosspoint.get("on").and_then(Value::as_bool).unwrap_or(false);
+                let decibels = crosspoint.get("db").and_then(Value::as_f64).unwrap_or(0.0).clamp(-60.0, 10.0);
+                coms.crosspoints.insert((source.into(), destination.into()), Crosspoint { on, decibels });
             }
         }
     }
-    if let Some(Value::Array(ifb)) = v.get("ifb") {
-        for (i, f) in ifb.iter().take(IFBS).enumerate() {
-            if let Some(Value::Array(o)) = f.get("order") {
-                for (j, v) in o.iter().take(IFB_ORDER).enumerate() {
-                    let s = v.as_str().unwrap_or_default().to_string();
-                    if ifb_input_ok(&s) { g.ifb[i].order[j] = s; }
+    if let Some(Value::Array(ifb)) = saved.get("ifb") {
+        for (index, ifb) in ifb.iter().take(IFBS).enumerate() {
+            if let Some(Value::Array(order)) = ifb.get("order") {
+                for (slot, saved) in order.iter().take(IFB_ORDER).enumerate() {
+                    let input = saved.as_str().unwrap_or_default().to_string();
+                    if ifb_input_ok(&input) { coms.ifb[index].order[slot] = input; }
                 }
-            } else if let Some(b) = f.get("bus").and_then(Value::as_str).filter(|b| ifb_input_ok(b)) {
-                g.ifb[i].order = ifb_default(b);
+            } else if let Some(bus) = ifb.get("bus").and_then(Value::as_str).filter(|bus| ifb_input_ok(bus)) {
+                coms.ifb[index].order = ifb_default(bus);
             }
-            if let Some(d) = f.get("depth_db").and_then(Value::as_f64) { g.ifb[i].depth_decibels = d.clamp(-40.0, 0.0); }
+            if let Some(depth) = ifb.get("depth_db").and_then(Value::as_f64) { coms.ifb[index].depth_decibels = depth.clamp(-40.0, 0.0); }
         }
     }
-    if let Some(Value::Array(st)) = v.get("stn") {
-        for (i, t) in st.iter().take(LINES).enumerate() {
-            let s = &mut g.turrets[i];
-            // The saved MIC ON is not read: after a restart every turret mic is OFF (COMS#4).
-            s.microphone_on = false;
-            for (k, x) in [("spk_db", &mut s.speaker_decibels), ("hs_l_db", &mut s.headset_left_decibels), ("hs_r_db", &mut s.headset_right_decibels)] {
-                if let Some(d) = t.get(k).and_then(Value::as_f64) { *x = d.clamp(-60.0, 10.0); }
+    if let Some(Value::Array(turret_list)) = saved.get("stn") {
+        for (index, saved_turret) in turret_list.iter().take(LINES).enumerate() {
+            let turret = &mut coms.turrets[index];
+            // The saved `MIC ON` is not read: after a restart every turret microphone is OFF (COMS#4).
+            turret.microphone_on = false;
+            for (key, level) in [("spk_db", &mut turret.speaker_decibels), ("hs_l_db", &mut turret.headset_left_decibels), ("hs_r_db", &mut turret.headset_right_decibels)] {
+                if let Some(decibels) = saved_turret.get(key).and_then(Value::as_f64) { *level = decibels.clamp(-60.0, 10.0); }
             }
-            if let Some(d) = t.get("dim_db").and_then(Value::as_f64) { s.dim_decibels = d.clamp(-60.0, 0.0); }
+            if let Some(decibels) = saved_turret.get("dim_db").and_then(Value::as_f64) { turret.dim_decibels = decibels.clamp(-60.0, 0.0); }
         }
     }
-    if v.get("layout").and_then(Value::as_u64).unwrap_or(1) < LAYOUT {
-        for i in 1..=LINES {
-            let (line, stn) = (format!("LINE{i}"), format!("STN{i}"));
-            if let Some(f) = g.receivers.get(&format!("line{i}")).filter(|f| !f.is_empty()).cloned() {
-                g.receivers.entry(format!("stn{i}")).or_insert(f);
+    if saved.get("layout").and_then(Value::as_u64).unwrap_or(1) < LAYOUT {
+        for number in 1..=LINES {
+            let (line, turret_name) = (format!("LINE{number}"), format!("STN{number}"));
+            if let Some(flow) = coms.receivers.get(&format!("line{number}")).filter(|flow| !flow.is_empty()).cloned() {
+                coms.receivers.entry(format!("stn{number}")).or_insert(flow);
             }
-            let heard: Vec<(String, Crosspoint)> = g.crosspoints.iter().filter(|((s, d), x)| *d == line && x.on && *s != stn).map(|((s, _), x)| (s.clone(), *x)).collect();
-            for (s, x) in heard {
-                g.crosspoints.entry((s, stn.clone())).or_insert(x);
+            let heard: Vec<(String, Crosspoint)> = coms.crosspoints.iter().filter(|((source, destination), crosspoint)| *destination == line && crosspoint.on && *source != turret_name).map(|((source, _), crosspoint)| (source.clone(), *crosspoint)).collect();
+            for (source, crosspoint) in heard {
+                coms.crosspoints.entry((source, turret_name.clone())).or_insert(crosspoint);
             }
         }
     }
-    // A turret with a patched receiver also starts with MIC OFF, even when its save has no state for it.
-    for (i, s) in g.turrets.iter_mut().enumerate() {
-        if g.receivers.get(&format!("stn{}", i + 1)).is_some_and(|f| !f.is_empty()) {
-            s.microphone_on = false;
+    // A turret with a patched receiver also starts with `MIC OFF`, even when its save has no state for it.
+    for (index, turret) in coms.turrets.iter_mut().enumerate() {
+        if coms.receivers.get(&format!("stn{}", index + 1)).is_some_and(|flow| !flow.is_empty()) {
+            turret.microphone_on = false;
         }
     }
 }

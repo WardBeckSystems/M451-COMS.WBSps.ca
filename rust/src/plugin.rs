@@ -27,7 +27,7 @@ impl Plugin for ComsPlugin {
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
-            // Who talks to whom (talk.rs): the captioner and the ANC receivers read it some times a second.
+            // Who talks to whom (talk.rs): the captioner and the ANC (Ancillary data) receivers read it some times a second.
             "/api/coms/talk" => Some(Ok(json_reply(&crate::talk::talking(&wbs_rackio::lock(crate::state()))))),
             // An endpoint's receiver (endpoint.rs): its own process reads it each 1 s.
             "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::qs_first(_query, "slot").unwrap_or_default())))),
@@ -38,11 +38,11 @@ impl Plugin for ComsPlugin {
     /// Serves POST /api/coms. Why: the face, IS-07, IS-12 and LOGIC change the rack through it.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
-            "/api/coms" => Some(loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v))),
+            "/api/coms" => Some(loads_obj(body).and_then(|request| crate::post(&request)).map(|report| json_reply(&report))),
             // An endpoint's report (endpoint.rs): its label, error, A/B leg and chain.
             "/api/coms/endpoint" => {
-                let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
-                crate::endpoint::apply(&mut wbs_rackio::lock(crate::state()), &v);
+                let report: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                crate::endpoint::apply(&mut wbs_rackio::lock(crate::state()), &report);
                 Some(Ok(wbs_plugin::Reply::Empty(204)))
             }
             _ => None,
@@ -50,12 +50,12 @@ impl Plugin for ComsPlugin {
     }
 }
 
-/// The application, as it declares itself (wbs_plugin::shape): its name, model, domain and the MXL flows it makes.
+/// The application, as it declares itself (wbs_plugin::shape): its name, model, domain and the MXL (Media eXchange Layer) flows it makes.
 ///
-/// Why: the SDP and the NMOS senders tag each flow with its app, its domain and the domain's shape.
+/// Why: the SDP (Session Description Protocol) and the NMOS (Networked Media Open Specifications) senders tag each flow with its app, its domain and the domain's shape.
 pub static APP: wbs_plugin::shape::App = wbs_plugin::shape::App { name: "COMS", model: "M451", domain: wbs_plugin::shape::Domain::Intercom, flows: &["wbs-coms-"] };
 
-/// The second application of the COMS: the M7886 Announcer turrets, whose station and mic flows (wbs-coms-stn*,
+/// The second application of the COMS: the M7886 Announcer turrets, whose station and microphone flows (wbs-coms-stn*,
 /// wbs-coms-mic*) are theirs (the longer prefix wins over APP's).
 ///
 /// Why: a turret is a domain of its own (TURRETS), apart from the intercom.
@@ -70,11 +70,11 @@ pub fn plug() {
     wbs_plugin::shape::declare(&TURRET);
     // A worker process of a split Tap runs one endpoint only (a line, a panel or a turret, endpoint.rs): no route, no
     // parameter, no matrix. The COMS process has them.
-    if let Some((kind, n)) = wbs_plugin::process::worker() {
+    if let Some((kind, number)) = wbs_plugin::process::worker() {
         if crate::ENDPOINT_KINDS.contains(&kind) {
-            wbs_plugin::spawn_named(&format!("coms-{kind}{n}"), move || {
+            wbs_plugin::spawn_named(&format!("coms-{kind}{number}"), move || {
                 std::thread::sleep(std::time::Duration::from_secs(3));
-                crate::run_endpoint(kind, n);
+                crate::run_endpoint(kind, number);
             });
         }
         return;
@@ -89,158 +89,158 @@ pub fn plug() {
     });
 }
 
-/// Gives the signal path of an intercom output (wbs_plugin::path): the matrix crosspoints onto it, or the IFB's
+/// Gives the signal path of an intercom output (wbs_plugin::path): the matrix crosspoints onto it, or the IFB (Interruptible Foldback)'s
 /// program and its interrupt.
 ///
-/// Why: the XTM shows where the audio of each flow comes from.
+/// Why: the XTM (Ward-Beck XTM console) shows where the audio of each flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     if flow.starts_with("hw:") {
-        return crate::inputs::hw_hop(flow);
+        return crate::inputs::sound_card_hop(flow);
     }
-    let dst = flow.strip_prefix("wbs-coms-")?.to_ascii_uppercase();
-    let st = crate::status();
-    let rx = |k: &str| st["rx"][k]["flow"].as_str().unwrap_or("").to_string();
+    let destination = flow.strip_prefix("wbs-coms-")?.to_ascii_uppercase();
+    let status = crate::status();
+    let receiver = |slot: &str| status["rx"][slot]["flow"].as_str().unwrap_or("").to_string();
     // A matrix source: what feeds it.
-    let source = |h: Hop, s: &str| -> Hop {
-        match s {
-            "TALK" => h.flow(rx("op")).flow(rx("prod")),
-            "PROGRAM" => h.flow(rx("program")),
-            // The own receive of a line, a panel or a turret (line<n>, pnl<n>, stn<n>).
-            s if crate::panel(s).is_some() => h.flow(rx(&s.to_ascii_lowercase())),
-            s => h.flow(crate::ROUTER.iter().find(|(k, _)| *k == s).map(|(_, f)| *f).unwrap_or("")),
+    let source = |hop: Hop, source_name: &str| -> Hop {
+        match source_name {
+            "TALK" => hop.flow(receiver("op")).flow(receiver("prod")),
+            "PROGRAM" => hop.flow(receiver("program")),
+            // The own receive of a line, a panel or a turret (`line<n>`, `pnl<n>`, `stn<n>`).
+            source_name if crate::panel(source_name).is_some() => hop.flow(receiver(&source_name.to_ascii_lowercase())),
+            source_name => hop.flow(crate::ROUTER.iter().find(|(slot, _)| *slot == source_name).map(|(_, feed)| *feed).unwrap_or("")),
         }
     };
-    // A turret's mic: the raw receive out to its chain (STNIN n), and the mic after the chain (MIC n). Why: both are
+    // A turret's microphone: the raw receive out to its chain (`STNIN n`), and the microphone after the chain (`MIC n`). Why: both are
     // flows of their own, so each needs a hop back to the turret's receive (the signal map, XTM #25).
-    if let Some(n) = dst.strip_prefix("STNIN").and_then(|n| n.parse::<usize>().ok()) {
-        let h = Hop::new().flow(rx(&format!("stn{n}"))).step(format!("M7886 Announcer {n} Mic Send: the raw receive, out to its GATE, EQ and COMPRESSOR"));
-        return Some(idle_if_unfed(h));
+    if let Some(number) = destination.strip_prefix("STNIN").and_then(|number| number.parse::<usize>().ok()) {
+        let hop = Hop::new().flow(receiver(&format!("stn{number}"))).step(format!("M7886 Announcer {number} Mic Send: the raw receive, out to its GATE, EQ and COMPRESSOR"));
+        return Some(idle_if_unfed(hop));
     }
-    if let Some(n) = dst.strip_prefix("MIC").and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=crate::LINES).contains(n)) {
-        let t = &st["stn"][n - 1];
-        let live = t["chain_live"].as_bool().unwrap_or(false);
-        let from = if live { crate::chain::rack_out(&crate::chain::chain_module(n, crate::chain::CHAIN.len() - 1)) } else { rx(&format!("stn{n}")) };
-        let h = Hop::new().flow(from).step(format!(
-            "M7886 Announcer {n} Mic: {}, gated by MIC ON / TALKBACK",
+    if let Some(number) = destination.strip_prefix("MIC").and_then(|number| number.parse::<usize>().ok()).filter(|number| (1..=crate::LINES).contains(number)) {
+        let turret = &status["stn"][number - 1];
+        let live = turret["chain_live"].as_bool().unwrap_or(false);
+        let from = if live { crate::chain::rack_out(&crate::chain::chain_module(number, crate::chain::CHAIN.len() - 1)) } else { receiver(&format!("stn{number}")) };
+        let hop = Hop::new().flow(from).step(format!(
+            "M7886 Announcer {number} Mic: {}, gated by MIC ON / TALKBACK",
             if live { "after its GATE, EQ and COMPRESSOR" } else { "the raw receive (the chain does not run)" }
         ));
-        return Some(idle_if_unfed(h));
+        return Some(idle_if_unfed(hop));
     }
-    // The receive of a line, a panel or a turret, as its endpoint makes it (endpoint.rs): wbs-coms-<slot>rx.
-    if let Some((kind, n)) = dst.strip_suffix("RX").and_then(crate::panel) {
-        let slot = format!("{}{n}", kind.to_ascii_lowercase());
+    // The receive of a line, a panel or a turret, as its endpoint makes it (endpoint.rs): `wbs-coms-<slot>rx`.
+    if let Some((kind, number)) = destination.strip_suffix("RX").and_then(crate::panel) {
+        let slot = format!("{}{number}", kind.to_ascii_lowercase());
         let what = match kind {
-            "STN" => format!("M7886 Announcer {n} Receive: its mic (A/B failover), after its GATE, EQ and COMPRESSOR when they run"),
-            "PNL" => format!("M7880 Panel {n} Receive (A/B failover)"),
-            _ => format!("M7887 Line {n} Receive (A/B failover)"),
+            "STN" => format!("M7886 Announcer {number} Receive: its mic (A/B failover), after its GATE, EQ and COMPRESSOR when they run"),
+            "PNL" => format!("M7880 Panel {number} Receive (A/B failover)"),
+            _ => format!("M7887 Line {number} Receive (A/B failover)"),
         };
-        return Some(idle_if_unfed(Hop::new().flow(rx(&slot)).step(what)));
+        return Some(idle_if_unfed(Hop::new().flow(receiver(&slot)).step(what)));
     }
-    if let Some(n) = dst.strip_prefix("IFB").and_then(|n| n.parse::<usize>().ok()) {
-        let f = &st["ifb"][n - 1];
-        let order: Vec<&str> = f["order"].as_array()?.iter().filter_map(|v| v.as_str()).filter(|s| !s.is_empty()).collect();
-        let mut h = Hop::new().flow(rx(&format!("ifb{n}")));
-        for b in &order {
-            if crate::SOURCES.contains(b) {
-                h = source(h, b);
+    if let Some(number) = destination.strip_prefix("IFB").and_then(|number| number.parse::<usize>().ok()) {
+        let feed = &status["ifb"][number - 1];
+        let order: Vec<&str> = feed["order"].as_array()?.iter().filter_map(|value| value.as_str()).filter(|source_name| !source_name.is_empty()).collect();
+        let mut hop = Hop::new().flow(receiver(&format!("ifb{number}")));
+        for input in &order {
+            if crate::SOURCES.contains(input) {
+                hop = source(hop, input);
             }
         }
-        let h = h.step(format!(
-            "IFB {n}: program, interrupted by {} in that order, program ducked {:.0} dB while talk is heard",
+        let hop = hop.step(format!(
+            "IFB {number}: program, interrupted by {} in that order, program ducked {:.0} dB while talk is heard",
             order.join(" then "),
-            f["depth_db"].as_f64().unwrap_or(0.0).abs()
+            feed["depth_db"].as_f64().unwrap_or(0.0).abs()
         ));
-        return Some(idle_if_unfed(h));
+        return Some(idle_if_unfed(hop));
     }
-    if !crate::DESTS.contains(&dst.as_str()) {
+    if !crate::DESTINATIONS.contains(&destination.as_str()) {
         return None;
     }
-    let mut h = Hop::new();
+    let mut hop = Hop::new();
     let mut on = Vec::new();
-    for s in crate::SOURCES {
-        let x = &st["xp"][format!("{s}>{dst}")];
-        if x["on"].as_bool().unwrap_or(false) {
-            h = source(h, s);
-            on.push(format!("{s} {:+.1} dB", x["db"].as_f64().unwrap_or(0.0)));
+    for source_name in crate::SOURCES {
+        let crosspoint = &status["xp"][format!("{source_name}>{destination}")];
+        if crosspoint["on"].as_bool().unwrap_or(false) {
+            hop = source(hop, source_name);
+            on.push(format!("{source_name} {:+.1} dB", crosspoint["db"].as_f64().unwrap_or(0.0)));
         }
     }
-    let talk = on.iter().any(|s| s.starts_with("TALK"));
+    let talk = on.iter().any(|source_name| source_name.starts_with("TALK"));
     if talk {
-        h = h.step(format!(
+        hop = hop.step(format!(
             "M451 talk: OPERATOR {}, PRODUCER {}, mic compressor threshold {:.0} dB, level {:+.1} dB",
-            if st["op_talk"].as_bool().unwrap_or(false) { "keyed" } else { "off" },
-            if st["prod_talk"].as_bool().unwrap_or(false) { "keyed" } else { "off" },
-            st["threshold_db"].as_f64().unwrap_or(0.0),
-            st["level_db"].as_f64().unwrap_or(0.0)
+            if status["op_talk"].as_bool().unwrap_or(false) { "keyed" } else { "off" },
+            if status["prod_talk"].as_bool().unwrap_or(false) { "keyed" } else { "off" },
+            status["threshold_db"].as_f64().unwrap_or(0.0),
+            status["level_db"].as_f64().unwrap_or(0.0)
         ));
     }
     let what = if on.is_empty() { "no crosspoint made".to_string() } else { on.join(", ") };
-    Some(idle_if_unfed(h.step(format!("Intercom matrix onto {dst}: {what}, summed"))))
+    Some(idle_if_unfed(hop.step(format!("Intercom matrix onto {destination}: {what}, summed"))))
 }
 
 /// Marks a hop idle when nothing feeds it (no receive, no crosspoint made). Why: an intercom output that waits for a
 /// crosspoint carries nothing by design, so the signal map (XTM #25) must not count it as an island or a fault.
-fn idle_if_unfed(h: wbs_plugin::path::Hop) -> wbs_plugin::path::Hop {
-    if h.inputs.is_empty() {
-        h.idle()
+fn idle_if_unfed(hop: wbs_plugin::path::Hop) -> wbs_plugin::path::Hop {
+    if hop.inputs.is_empty() {
+        hop.idle()
     } else {
-        h
+        hop
     }
 }
 
 /// Gives each parameter of the rack: the M451 (coms/talkback/…), each MATRIX crosspoint (coms/xp/<src>/<dst>/on|level),
 /// the IFBs (coms/ifb/<n>/…), the turrets (coms/stn/<n>/…) and the input of each receiver (coms/rx/<slot>).
 ///
-/// Why: the registry (wbs_plugin::params) gives them to IS-07, IS-12, the API card and LOGIC.
+/// Why: the registry (`wbs_plugin::params`) gives them to IS-07, IS-12, the API (Application Programming Interface) card and LOGIC.
 pub fn params() -> Vec<wbs_plugin::params::Param> {
     use wbs_plugin::params::Param;
-    const M: &str = "coms";
-    const A: &str = "/api/coms";
-    let mut v = vec![
-        Param::boolean(M, "coms/talkback/op", "M451 · OPERATOR TALK").read(A, "/op_talk").write(A, r#"{"op_talk": $v}"#).on_air(),
-        Param::boolean(M, "coms/talkback/prod", "M451 · PRODUCER TALK").read(A, "/prod_talk").write(A, r#"{"prod_talk": $v}"#).on_air(),
-        Param::boolean(M, "coms/talkback/slate", "M451 · SLATE").read(A, "/slate").write(A, r#"{"slate": $v}"#).on_air(),
-        Param::number(M, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(A, "/threshold_db").write(A, r#"{"threshold_db": $v}"#),
-        Param::number(M, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(A, "/level_db").write(A, r#"{"level_db": $v}"#),
-        Param::action(M, "coms/talkback/all/on", "M451 · ALL ON").write(A, r#"{"all": true}"#).on_air(),
-        Param::action(M, "coms/talkback/all/off", "M451 · ALL OFF").write(A, r#"{"all": false}"#),
+    const MODULE: &str = "coms";
+    const ROUTE: &str = "/api/coms";
+    let mut parameters = vec![
+        Param::boolean(MODULE, "coms/talkback/op", "M451 · OPERATOR TALK").read(ROUTE, "/op_talk").write(ROUTE, r#"{"op_talk": $v}"#).on_air(),
+        Param::boolean(MODULE, "coms/talkback/prod", "M451 · PRODUCER TALK").read(ROUTE, "/prod_talk").write(ROUTE, r#"{"prod_talk": $v}"#).on_air(),
+        Param::boolean(MODULE, "coms/talkback/slate", "M451 · SLATE").read(ROUTE, "/slate").write(ROUTE, r#"{"slate": $v}"#).on_air(),
+        Param::number(MODULE, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(ROUTE, "/threshold_db").write(ROUTE, r#"{"threshold_db": $v}"#),
+        Param::number(MODULE, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(ROUTE, "/level_db").write(ROUTE, r#"{"level_db": $v}"#),
+        Param::action(MODULE, "coms/talkback/all/on", "M451 · ALL ON").write(ROUTE, r#"{"all": true}"#).on_air(),
+        Param::action(MODULE, "coms/talkback/all/off", "M451 · ALL OFF").write(ROUTE, r#"{"all": false}"#),
     ];
-    for s in crate::SOURCES {
-        for d in crate::DESTS {
-            if s == d {
+    for source in crate::SOURCES {
+        for destination in crate::DESTINATIONS {
+            if source == destination {
                 continue;
             }
-            let (p, l, r) = (format!("coms/xp/{}/{}", s.to_lowercase(), d.to_lowercase()), format!("MATRIX {s} → {d}"), format!("/xp/{s}>{d}"));
-            let air = d.starts_with("AUX") || d.starts_with("IFB") || d.starts_with("ZONE");
-            let on = Param::boolean(M, format!("{p}/on"), format!("{l} · ON")).read(A, format!("{r}/on")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "on": $v}}}}"#));
-            v.push(if air { on.on_air() } else { on });
-            v.push(Param::number(M, format!("{p}/level"), format!("{l} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(A, format!("{r}/db")).write(A, format!(r#"{{"xp": {{"src": "{s}", "dst": "{d}", "db": $v}}}}"#)));
+            let (path, label, pointer) = (format!("coms/xp/{}/{}", source.to_lowercase(), destination.to_lowercase()), format!("MATRIX {source} → {destination}"), format!("/xp/{source}>{destination}"));
+            let air = destination.starts_with("AUX") || destination.starts_with("IFB") || destination.starts_with("ZONE");
+            let on = Param::boolean(MODULE, format!("{path}/on"), format!("{label} · ON")).read(ROUTE, format!("{pointer}/on")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "on": $v}}}}"#));
+            parameters.push(if air { on.on_air() } else { on });
+            parameters.push(Param::number(MODULE, format!("{path}/level"), format!("{label} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("{pointer}/db")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "db": $v}}}}"#)));
         }
     }
     let inputs: Vec<&str> = std::iter::once("").chain(crate::IFB_BUSES).chain(crate::SOURCES).collect();
-    for n in 1..=8 {
-        let (i, p, l) = (n - 1, format!("coms/ifb/{n}"), format!("IFB {n}"));
-        v.push(Param::number(M, format!("{p}/depth"), format!("{l} · DEPTH"), -40.0, 0.0, "dB", 0.5).read(A, format!("/ifb/{i}/depth_db")).write(A, format!(r#"{{"ifb": {{"n": {n}, "depth_db": $v}}}}"#)).on_air());
+    for number in 1..=8 {
+        let (index, path, label) = (number - 1, format!("coms/ifb/{number}"), format!("IFB {number}"));
+        parameters.push(Param::number(MODULE, format!("{path}/depth"), format!("{label} · DEPTH"), -40.0, 0.0, "dB", 0.5).read(ROUTE, format!("/ifb/{index}/depth_db")).write(ROUTE, format!(r#"{{"ifb": {{"n": {number}, "depth_db": $v}}}}"#)).on_air());
         for slot in 1..=5 {
-            v.push(Param::options(M, format!("{p}/order/{slot}"), format!("{l} · ORDER {slot}"), &inputs).read(A, format!("/ifb/{i}/order/{}", slot - 1))
-                .write(A, format!(r#"{{"ifb": {{"n": {n}, "slot": {slot}, "input": $v}}}}"#)).on_air());
+            parameters.push(Param::options(MODULE, format!("{path}/order/{slot}"), format!("{label} · ORDER {slot}"), &inputs).read(ROUTE, format!("/ifb/{index}/order/{}", slot - 1))
+                .write(ROUTE, format!(r#"{{"ifb": {{"n": {number}, "slot": {slot}, "input": $v}}}}"#)).on_air());
         }
-        let (p, l) = (format!("coms/stn/{n}"), format!("M7886 STN {n}"));
-        let stn = |key: &str| format!(r#"{{"stn": {{"n": {n}, "{key}": $v}}}}"#);
-        v.push(Param::boolean(M, format!("{p}/mic"), format!("{l} · MIC ON")).read(A, format!("/stn/{i}/mic")).write(A, stn("mic")).on_air());
-        v.push(Param::boolean(M, format!("{p}/talkback"), format!("{l} · TALKBACK")).read(A, format!("/stn/{i}/talkback")).write(A, stn("talkback")).on_air());
-        v.push(Param::boolean(M, format!("{p}/flick"), format!("{l} · FLICK (the M755 lamp blinks)")).read(A, format!("/stn/{i}/flick")).write(A, stn("flick")));
+        let (path, label) = (format!("coms/stn/{number}"), format!("M7886 STN {number}"));
+        let turret_body = |key: &str| format!(r#"{{"stn": {{"n": {number}, "{key}": $v}}}}"#);
+        parameters.push(Param::boolean(MODULE, format!("{path}/mic"), format!("{label} · MIC ON")).read(ROUTE, format!("/stn/{index}/mic")).write(ROUTE, turret_body("mic")).on_air());
+        parameters.push(Param::boolean(MODULE, format!("{path}/talkback"), format!("{label} · TALKBACK")).read(ROUTE, format!("/stn/{index}/talkback")).write(ROUTE, turret_body("talkback")).on_air());
+        parameters.push(Param::boolean(MODULE, format!("{path}/flick"), format!("{label} · FLICK (the M755 lamp blinks)")).read(ROUTE, format!("/stn/{index}/flick")).write(ROUTE, turret_body("flick")));
         for (key, name, what) in [("spk_db", "speaker", "SPEAKER"), ("hs_l_db", "headset_l", "HEADSET L"), ("hs_r_db", "headset_r", "HEADSET R")] {
-            v.push(Param::number(M, format!("{p}/{name}"), format!("{l} · {what}"), -60.0, 10.0, "dB", 0.5).read(A, format!("/stn/{i}/{key}")).write(A, stn(key)));
+            parameters.push(Param::number(MODULE, format!("{path}/{name}"), format!("{label} · {what}"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/{key}")).write(ROUTE, turret_body(key)));
         }
-        // The speaker dim while the mic is open (COMS#3).
-        v.push(Param::number(M, format!("{p}/dim"), format!("{l} · SPEAKER DIM"), -60.0, 0.0, "dB", 0.5).read(A, format!("/stn/{i}/dim_db")).write(A, stn("dim_db")));
+        // The speaker dim while the microphone is open (COMS#3).
+        parameters.push(Param::number(MODULE, format!("{path}/dim"), format!("{label} · SPEAKER DIM"), -60.0, 0.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/dim_db")).write(ROUTE, turret_body("dim_db")));
     }
-    for k in crate::RECEIVER_SLOTS {
-        v.push(Param::text(M, format!("coms/rx/{k}"), format!("COMS INPUT {}", k.to_uppercase())).read(A, format!("/rx/{k}/flow")).write(A, format!(r#"{{"rx": {{"{k}": $v}}}}"#)).on_air());
+    for slot in crate::RECEIVER_SLOTS {
+        parameters.push(Param::text(MODULE, format!("coms/rx/{slot}"), format!("COMS INPUT {}", slot.to_uppercase())).read(ROUTE, format!("/rx/{slot}/flow")).write(ROUTE, format!(r#"{{"rx": {{"{slot}": $v}}}}"#)).on_air());
     }
-    v
+    parameters
 }
 
 /// Tests the parameters. Why: each parameter must read a value of GET, and its POST body must parse.
@@ -286,16 +286,16 @@ mod tests {
 
     #[test]
     fn every_parameter_reads_a_value_and_its_body_parses() {
-        let st = crate::status();
-        for p in super::params() {
-            if let Some((_, ptr)) = &p.get {
-                assert!(st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
+        let status = crate::status();
+        for parameter in super::params() {
+            if let Some((_, pointer)) = &parameter.get {
+                assert!(status.pointer(pointer).is_some(), "{} reads nothing at {pointer}", parameter.path);
             }
-            let probe = match &p.kind {
+            let probe = match &parameter.kind {
                 wbs_plugin::params::Kind::Text | wbs_plugin::params::Kind::Enum(_) => serde_json::json!(""),
                 _ => serde_json::json!(0),
             };
-            p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
+            parameter.body(&probe).unwrap_or_else(|error| panic!("{error}"));
         }
     }
 
@@ -303,9 +303,9 @@ mod tests {
     fn declares_itself() {
         wbs_plugin::shape::declare(&super::APP);
         wbs_plugin::shape::declare(&super::TURRET);
-        let a = wbs_plugin::shape::app_of("wbs-coms-tb1").expect("wbs-coms-tb1 has its app");
-        assert_eq!((a.name, a.domain), ("COMS", wbs_plugin::shape::Domain::Intercom));
-        let a = wbs_plugin::shape::app_of("wbs-coms-stnin3").expect("wbs-coms-stnin3 has its app");
-        assert_eq!((a.name, a.domain), ("TURRET", wbs_plugin::shape::Domain::Turrets));
+        let application = wbs_plugin::shape::app_of("wbs-coms-tb1").expect("wbs-coms-tb1 has its app");
+        assert_eq!((application.name, application.domain), ("COMS", wbs_plugin::shape::Domain::Intercom));
+        let application = wbs_plugin::shape::app_of("wbs-coms-stnin3").expect("wbs-coms-stnin3 has its app");
+        assert_eq!((application.name, application.domain), ("TURRET", wbs_plugin::shape::Domain::Turrets));
     }
 }

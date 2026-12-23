@@ -21,12 +21,12 @@
 //!   receiver, `ret1` … `ret8`, the talkback of the talent, with a meter.
 //! - MATRIX: each source × destination: on, and its send level (decibels).
 //! - M7886 ×8 (user, 2026-12-06: "this should be a turret as well … a rack of these in the intercoms"; "These are
-//!   Announcer Turrets", "new number"): STN n, an announcer turret. `MIC ON` / `OFF` latches its microphone (its own
-//!   receiver, stn<n>) open or shut. TALKBACK holds the microphone open while pressed. SPEAKER LEVEL and HEADSET
-//!   `L` / `R` set what it hears (its own STN n mix) on a three-channel flow, wbs-coms-stn1 … (1 speaker, 2 headset
+//!   Announcer Turrets", "new number"): `STN n`, an announcer turret. `MIC ON` / `OFF` latches its microphone (its own
+//!   receiver, `stn<n>`) open or shut. TALKBACK holds the microphone open while pressed. SPEAKER LEVEL and HEADSET
+//!   `L` / `R` set what it hears (its own `STN n` mix) on a three-channel flow, wbs-coms-stn1 … (1 speaker, 2 headset
 //!   left, 3 headset right). Its voice (gated by its `MIC` keys) goes on wbs-coms-mic1 …, the default inputs of the
 //!   POD16s of the P160.
-//! - M7880 ×8: PNL n, the wide line panel. It has its own receive (pnl<n>) and transmit (wbs-coms-pnl<n>), and the
+//! - M7880 ×8: `PNL n`, the wide line panel. It has its own receive (`pnl<n>`) and transmit (wbs-coms-pnl<n>), and the
 //!   same keys as the M7887.
 //!
 //! Each panel is its own endpoint on the matrix (user, 2026-12-09: "the intercom matrix should be much larger", "the
@@ -35,14 +35,14 @@
 //! and its own column (what it hears: its own transmit). They do not share LINE n:
 //! - LINE n: the M7887 line module (receiver line<n>, CUE input cue<n>; it transmits wbs-coms-line<n>, "COMS Line n
 //!   Transmit").
-//! - PNL n: the M7880 wide line panel (receiver pnl<n>, CUE input pnlcue<n>; it transmits wbs-coms-pnl<n>, "COMS
+//! - `PNL n`: the M7880 wide line panel (receiver `pnl<n>`, CUE input pnlcue<n>; it transmits wbs-coms-pnl<n>, "COMS
 //!   Panel n Transmit").
-//! - STN n: the M7886 announcer turret (receiver stn<n>: its microphone, gated by `MIC ON` / TALKBACK, also out alone on
-//!   wbs-coms-mic<n>; it hears its own STN n mix on wbs-coms-stn<n>, 3 channels: speaker, headset left, headset right).
+//! - `STN n`: the M7886 announcer turret (receiver `stn<n>`: its microphone, gated by `MIC ON` / TALKBACK, also out alone on
+//!   wbs-coms-mic<n>; it hears its own `STN n` mix on wbs-coms-stn<n>, 3 channels: speaker, headset left, headset right).
 //!
 //! Each turret's microphone has its own processing (user, 2026-12-10: "Right beside each announcer turret I would like
 //! an `EQ` and Compressor and GATE. So turret then channel of processing for the microphone"):
-//! - The raw receive of STN n goes out on wbs-coms-stnin<n> ("M7886 Announcer n `Mic` Send"), through the racks'
+//! - The raw receive of `STN n` goes out on wbs-coms-stnin<n> ("M7886 Announcer n `Mic` Send"), through the racks'
 //!   M467.<40+n> (gate) → M462B.<40+n> → M466.<40+n>.
 //! - The source of each module is the output of the module before. The Tap wires them at the start over /api/racks,
 //!   and never changes a source that a user picked.
@@ -50,7 +50,7 @@
 //!   TALKBACK as before.
 //! - While the chain does not run (no racks, a module stopped), the raw receive is heard: dry, never silent. The IN
 //!   keys of the modules are the bypass.
-//! - GET tells it for each turret: stn[i].chain (the three ids), stn[i].chain_live, and stn[i].program (its voice is
+//! - GET tells it for each turret: `stn[i].chain` (the three ids), `stn[i].chain_live`, and `stn[i].program` (its voice is
 //!   on program over NDI (Network Device Interface): the Tap's tally program/wbs-coms-mic<n>; the M755 lights red,
 //!   NDI.WBSps.ca#4).
 //!
@@ -95,9 +95,9 @@
 //!
 //! let request_body = serde_json::json!({"xp": {"src": "TALK", "dst": "TB1", "on": true, "db": -6}});
 //! let change = body::parse(request_body.as_object().unwrap()).unwrap();
-//! let crosspoint = change.xp.unwrap();
-//! assert_eq!((crosspoint.src.as_str(), crosspoint.on, crosspoint.db), ("TALK", Some(true), Some(-6.0)));
-//! assert_eq!(flow_id(&crosspoint.dst), "wbs-coms-tb1");
+//! let crosspoint = change.crosspoint.unwrap();
+//! assert_eq!((crosspoint.source.as_str(), crosspoint.on, crosspoint.decibels), ("TALK", Some(true), Some(-6.0)));
+//! assert_eq!(flow_id(&crosspoint.destination), "wbs-coms-tb1");
 
 //!
 //! let bad = serde_json::json!({"xp": {"src": "TALK", "dst": "NOWHERE"}});
@@ -119,9 +119,9 @@ pub mod types;
 mod api_tests;
 pub mod body;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
-pub use endpoint::{rx_flow, run as run_endpoint, ENDPOINT_KINDS};
+pub use endpoint::{receive_flow, run as run_endpoint, ENDPOINT_KINDS};
 pub use engine::start;
-pub use inputs::hw_inputs;
+pub use inputs::sound_card_inputs;
 pub use plugin::plug;
 use store::save;
 
@@ -145,7 +145,7 @@ pub const SOURCES: [&str; 40] = ["TALK", "PROGRAM",
     "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8",
     "MXL67-1", "MXL67-2", "MXL67-3", "MXL67-4", "MXL67-5", "MXL67-6",
     "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"];
-/// Gives the kind and the number of a panel endpoint (LINE n, PNL n, STN n). Why: the engine and the signal path
+/// Gives the kind and the number of a panel endpoint (LINE n, `PNL n`, `STN n`). Why: the engine and the signal path
 /// treat the panels as one group.
 pub fn panel(endpoint_name: &str) -> Option<(&'static str, usize)> {
     KINDS.iter().find_map(|kind| {
@@ -162,7 +162,7 @@ pub fn panel(endpoint_name: &str) -> Option<(&'static str, usize)> {
 /// Router's MXL67 columns.
 ///
 /// Then the console's eight auxiliary buses, A1 … A8 (Faders.WBSps.ca's on-demand wbs-faders-a<n>; user, 2026-12-17:
-/// "we need to pre-route the `aux` to the announcers", "8 auxiliaries"): A n is on STN n from the start (Coms::new).
+/// "we need to pre-route the `aux` to the announcers", "8 auxiliaries"): A n is on `STN n` from the start (Coms::new).
 pub const ROUTER: [(&str, &str); 14] = [
     ("MXL67-1", "wbs-flow-master-stereo"), ("MXL67-2", "wbs-flow-ref-tone"), ("MXL67-3", "wbs-flow-ref-tone-low"),
     ("MXL67-4", "wbs-flow-bit-spitter"), ("MXL67-5", "wbs-network-ams81"), ("MXL67-6", "wbs-moip-ams81"),
@@ -175,13 +175,13 @@ pub const ROUTER: [(&str, &str); 14] = [
 /// Why: the user asked for IFBs and auxiliary buses on the matrix (user, 2026-12-09: "none of those show up on the
 /// matrix", "talk to the `AUX` busses from the matrix"). A crosspoint into an IFB is heard over its program, which
 /// goes down. `AUX` n (wbs-coms-aux<n>) goes into the auxiliary bus before its M479 (Faders.WBSps.ca).
-pub const DESTS: [&str; 57] = ["TB1", "TB2", "TB3", "TB4",
+pub const DESTINATIONS: [&str; 57] = ["TB1", "TB2", "TB3", "TB4",
     "LINE1", "LINE2", "LINE3", "LINE4", "LINE5", "LINE6", "LINE7", "LINE8",
     "PNL1", "PNL2", "PNL3", "PNL4", "PNL5", "PNL6", "PNL7", "PNL8",
     "STN1", "STN2", "STN3", "STN4", "STN5", "STN6", "STN7", "STN8", "PARTY",
     "IFB1", "IFB2", "IFB3", "IFB4", "IFB5", "IFB6", "IFB7", "IFB8", "AUX1", "AUX2", "AUX3", "AUX4",
     // A key for each loudspeaker zone (user, 2026-12-10: "each outspeaker M495 needs a key on the intercom"). ZONE<n>
-    // (wbs-coms-zone<n>) is the talkback of zone n on the PA of the place (PLACE.STAGE.WBSps.ca venues zones.rs).
+    // (wbs-coms-zone<n>) is the talkback of zone n on the PA (Public Address) of the place (PLACE.STAGE.WBSps.ca venues zones.rs).
     "ZONE1", "ZONE2", "ZONE3", "ZONE4", "ZONE5", "ZONE6", "ZONE7", "ZONE8",
     "ZONE9", "ZONE10", "ZONE11", "ZONE12", "ZONE13", "ZONE14", "ZONE15", "ZONE16"];
 /// Tells if a destination has a mono flow of its own. The IFBs write the IFB's flow, and the turrets write the
@@ -200,7 +200,7 @@ pub const RECEIVER_SLOTS: [&str; 59] = ["op", "prod", "program",
     "cue1", "cue2", "cue3", "cue4", "cue5", "cue6", "cue7", "cue8",
     "pnlcue1", "pnlcue2", "pnlcue3", "pnlcue4", "pnlcue5", "pnlcue6", "pnlcue7", "pnlcue8",
     "ret1", "ret2", "ret3", "ret4", "ret5", "ret6", "ret7", "ret8"];
-/// Gives the CUE input of a panel (LINE n: cue<n>, PNL n: pnlcue<n>; the turrets have no CUE key). Why: the mix uses
+/// Gives the CUE input of a panel (LINE n: cue<n>, `PNL n`: pnlcue<n>; the turrets have no CUE key). Why: the mix uses
 /// it in place of PROGRAM.
 fn cue_slot(destination: &str) -> Option<String> {
     match panel(destination)? {
@@ -253,7 +253,7 @@ struct Crosspoint {
     decibels: f64,
 }
 
-/// An M7886 turret (STN n): its microphone latched on (`MIC ON` / `OFF`), held open (TALKBACK), its three listening
+/// An M7886 turret (`STN n`): its microphone latched on (`MIC ON` / `OFF`), held open (TALKBACK), its three listening
 /// levels and its speaker dim. Why: the engine gates the microphone and sets the levels with it.
 #[derive(Clone, Copy)]
 struct Turret {
@@ -384,7 +384,7 @@ impl Coms {
             slate: false,
             threshold_decibels: -20.0,
             level_decibels: 0.0,
-            // Auxiliary bus n pre-routed to announcer n: A n on STN n at 0 decibels (user, 2026-12-17: "pre-route the
+            // Auxiliary bus n pre-routed to announcer n: A n on `STN n` at 0 decibels (user, 2026-12-17: "pre-route the
             // `aux` to the announcers")
             crosspoints: (1..=LINES)
                 .map(|number| ((format!("A{number}"), format!("STN{number}")), Crosspoint { on: true, decibels: 0.0 }))
@@ -436,10 +436,10 @@ impl Coms {
         let to_strings = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
         let crosspoints = SOURCES
             .iter()
-            .flat_map(|source| DESTS.iter().map(move |destination| (*source, *destination)))
+            .flat_map(|source| DESTINATIONS.iter().map(move |destination| (*source, *destination)))
             .map(|(source, destination)| {
                 let crosspoint = self.crosspoint(source, destination);
-                (format!("{source}>{destination}"), types::Xp { on: crosspoint.on, db: crosspoint.decibels })
+                (format!("{source}>{destination}"), types::CrosspointState { on: crosspoint.on, decibels: crosspoint.decibels })
             })
             .collect();
         let receivers = RECEIVER_SLOTS
@@ -454,36 +454,36 @@ impl Coms {
         };
         let text = |device: &Value, key: &str| device.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
         types::Coms {
-            sources: to_strings(&SOURCES), dests: to_strings(&DESTS), rx_slots: to_strings(&RECEIVER_SLOTS),
-            hw_inputs: out.hardware_inputs.iter().map(|input| types::HwInput { id: text(input, "id"), label: text(input, "label") }).collect(),
-            rx: receivers, op_talk: self.operator_talk, prod_talk: self.producer_talk, slate: self.slate,
-            threshold_db: self.threshold_decibels, level_db: self.level_decibels,
-            gr_db: (self.gain_reduction_decibels * 10.0).round() / 10.0,
-            xp: crosspoints,
+            sources: to_strings(&SOURCES), destinations: to_strings(&DESTINATIONS), receiver_slots: to_strings(&RECEIVER_SLOTS),
+            sound_card_inputs: out.hardware_inputs.iter().map(|input| types::SoundCardInput { id: text(input, "id"), label: text(input, "label") }).collect(),
+            receivers: receivers, operator_talk: self.operator_talk, producer_talk: self.producer_talk, slate: self.slate,
+            threshold_decibels: self.threshold_decibels, level_decibels: self.level_decibels,
+            gain_reduction_decibels: (self.gain_reduction_decibels * 10.0).round() / 10.0,
+            crosspoints: crosspoints,
             ifb_inputs: IFB_BUSES.iter().chain(SOURCES.iter()).map(|input| input.to_string()).collect(),
             ifb: self.ifb.iter().enumerate().map(|(index, ifb)| types::Ifb {
-                n: index + 1, bus: ifb.order[0].clone(), order: ifb.order.to_vec(), depth_db: ifb.depth_decibels,
+                number: index + 1, bus: ifb.order[0].clone(), order: ifb.order.to_vec(), depth_decibels: ifb.depth_decibels,
                 open: ifb.hold.iter().map(|hold| *hold > 0.0).collect(), live: ifb.live.map(|slot| slot + 1), keyed: ifb.live.is_some(),
                 flow: flow_id(&format!("ifb{}", index + 1)), dbfs: dbfs(self.ifb_peak[index]),
-                ret: self.receivers.get(&format!("ret{}", index + 1)).cloned().unwrap_or_default(),
-                ret_dbfs: dbfs(self.return_peak[index]),
+                talent_return: self.receivers.get(&format!("ret{}", index + 1)).cloned().unwrap_or_default(),
+                talent_return_dbfs: dbfs(self.return_peak[index]),
             }).collect(),
-            stn: self.turrets.iter().enumerate().map(|(index, turret)| types::Stn {
-                n: index + 1, mic: turret.microphone_on, talkback: turret.talkback, flick: turret.flick.now(), open: turret.open(),
-                spk_db: turret.speaker_decibels, hs_l_db: turret.headset_left_decibels, hs_r_db: turret.headset_right_decibels,
-                dim_db: turret.dim_decibels, dimmed: turret.dim_gain < 0.999,
+            turrets: self.turrets.iter().enumerate().map(|(index, turret)| types::TurretState {
+                number: index + 1, microphone: turret.microphone_on, talkback: turret.talkback, flick: turret.flick.now(), open: turret.open(),
+                speaker_decibels: turret.speaker_decibels, headset_left_decibels: turret.headset_left_decibels, headset_right_decibels: turret.headset_right_decibels,
+                dim_decibels: turret.dim_decibels, dimmed: turret.dim_gain < 0.999,
                 flow: flow_id(&format!("stn{}", index + 1)), dbfs: dbfs(turret.peak),
-                rx: self.receivers.get(&format!("stn{}", index + 1)).cloned().unwrap_or_default(),
-                mic_flow: flow_id(&format!("mic{}", index + 1)),
+                receiver: self.receivers.get(&format!("stn{}", index + 1)).cloned().unwrap_or_default(),
+                microphone_flow: flow_id(&format!("mic{}", index + 1)),
                 chain: (0..CHAIN.len()).map(|chain_position| chain_module(index + 1, chain_position)).collect(),
                 chain_live: turret.chain_live,
                 program: out.program[index],
             }).collect(),
             kinds: to_strings(&KINDS),
-            src_dbfs: meter_levels(&self.source_peak, &SOURCES), dst_dbfs: meter_levels(&self.destination_peak, &DESTS),
+            source_dbfs: meter_levels(&self.source_peak, &SOURCES), destination_dbfs: meter_levels(&self.destination_peak, &DESTINATIONS),
             router: ROUTER.iter().map(|(source, flow)| (source.to_string(), flow.to_string())).collect(),
             // The output of each destination: its own mono flow, or for a turret its three-channel wbs-coms-stn<n>.
-            flows: DESTS
+            flows: DESTINATIONS
                 .iter()
                 .filter(|destination| own_flow(destination) || destination.starts_with("STN"))
                 .map(|destination| (destination.to_string(), flow_id(destination)))
@@ -503,7 +503,7 @@ impl Coms {
 /// What the GET reply shows from outside the COMS state: the sound card inputs, and whether each turret's microphone
 /// is on program (the tally).
 ///
-/// Why: both can wait: `hw_inputs` runs `pactl` (each 5 seconds), and in a split Tap the tally store is in another
+/// Why: both can wait: `sound_card_inputs` runs `pactl` (each 5 seconds), and in a split Tap the tally store is in another
 /// process (`is07`), one HTTP (HyperText Transfer Protocol) call each. Read under the state lock, they held the 1
 /// millisecond COMS worker (real time) behind a page's GET for 165 milliseconds, and each ring of the mix jumped
 /// (Ward-Beck-Audio-Tap#35). They are read first, then the lock is taken.
@@ -516,7 +516,7 @@ impl Outside {
     /// Reads them now, with no lock of the state held. Why: see `Outside`.
     pub(crate) fn read() -> Outside {
         Outside {
-            hardware_inputs: hw_inputs(),
+            hardware_inputs: sound_card_inputs(),
             program: std::array::from_fn(|turret_index| on_program(&flow_id(&format!("mic{}", turret_index + 1)))),
         }
     }
@@ -616,19 +616,19 @@ fn devices_of(coms: &Coms) -> Vec<wbs_plugin::Device> {
         label: "MATRIX".into(),
         kind: "matrix".into(),
         on: crosspoints_on > 0,
-        writes: DESTS
+        writes: DESTINATIONS
             .iter()
             .filter(|destination| destination.starts_with("AUX") || destination.starts_with("ZONE"))
             .map(|destination| flow_id(destination))
             .collect(),
         reads: ROUTER.iter().map(|(_, flow)| flow.to_string()).collect(),
         endpoints: endpoints("matrix"),
-        extra: json!({"sources": SOURCES.len(), "dests": DESTS.len(), "crosspoints_on": crosspoints_on}),
+        extra: json!({"sources": SOURCES.len(), "dests": DESTINATIONS.len(), "crosspoints_on": crosspoints_on}),
     });
     devices
 }
 
-/// Refuses `flow` for receiver `slot` when a COMS output, or (for a turret's microphone stn<n>) that turret's own
+/// Refuses `flow` for receiver `slot` when a COMS output, or (for a turret's microphone `stn<n>`) that turret's own
 /// chain output, is the flow or is on its signal path (wbs_plugin::path::upstream). Ok when the flow is empty.
 ///
 /// Why: these make feedback. A loop through another application (COMS.WBSps.ca#2: a turret output out on an NDI
@@ -667,16 +667,16 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
     // a bad key changes nothing.
     let change = body::parse(request_body)?;
     // The path walk asks each application, also COMS (its status), so it runs before the state lock.
-    for (slot, flow) in change.rx.iter().flatten() {
+    for (slot, flow) in change.receivers.iter().flatten() {
         feeds_back(slot, flow)?;
     }
     // The NDI LINE preset sets NDI through the host, also before the lock (NDI's guard reads the COMS status). It
     // gives the line's new receiver; nothing in COMS changes until the rest of the body is applied below.
     let ndi_receiver = match &change.ndi_line {
         Some(line) => {
-            let slot = format!("line{}", line.n);
+            let slot = format!("line{}", line.number);
             let current_flow = lock(state()).receivers.get(&slot).cloned().unwrap_or_default();
-            let flow = ndi_line::apply(line.n, line.on, line.source.as_deref(), &current_flow, |flow| feeds_back(&slot, flow))?;
+            let flow = ndi_line::apply(line.number, line.on, line.source.as_deref(), &current_flow, |flow| feeds_back(&slot, flow))?;
             Some((slot.clone(), flow))
         }
         None => None,
@@ -689,33 +689,33 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
         coms.receivers.insert(slot, flow);
         coms.dirty = true;
     }
-    if let Some(receivers) = change.rx {
+    if let Some(receivers) = change.receivers {
         for (slot, flow) in receivers {
             coms.labels.remove(&slot);
             coms.receivers.insert(slot, flow);
         }
         coms.dirty = true;
     }
-    for (value, target) in [(change.op_talk, &mut coms.operator_talk), (change.prod_talk, &mut coms.producer_talk), (change.slate, &mut coms.slate)] {
+    for (value, target) in [(change.operator_talk, &mut coms.operator_talk), (change.producer_talk, &mut coms.producer_talk), (change.slate, &mut coms.slate)] {
         if let Some(value) = value {
             *target = value;
         }
     }
-    if let Some(value) = change.threshold_db {
+    if let Some(value) = change.threshold_decibels {
         coms.threshold_decibels = value;
     }
-    if let Some(value) = change.level_db {
+    if let Some(value) = change.level_decibels {
         coms.level_decibels = value;
     }
-    if let Some(crosspoint_change) = change.xp {
-        let mut crosspoint = coms.crosspoint(&crosspoint_change.src, &crosspoint_change.dst);
+    if let Some(crosspoint_change) = change.crosspoint {
+        let mut crosspoint = coms.crosspoint(&crosspoint_change.source, &crosspoint_change.destination);
         if let Some(on) = crosspoint_change.on {
             crosspoint.on = on;
         }
-        if let Some(decibels) = crosspoint_change.db {
+        if let Some(decibels) = crosspoint_change.decibels {
             crosspoint.decibels = decibels;
         }
-        coms.crosspoints.insert((crosspoint_change.src, crosspoint_change.dst), crosspoint);
+        coms.crosspoints.insert((crosspoint_change.source, crosspoint_change.destination), crosspoint);
     }
     if let Some(on) = change.all {
         // The ALL key of the M451: the talk to each talk bus and to the party bus at once.
@@ -726,7 +726,7 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
         }
     }
     if let Some(ifb_change) = change.ifb {
-        let ifb = &mut coms.ifb[ifb_change.n - 1];
+        let ifb = &mut coms.ifb[ifb_change.number - 1];
         if let Some(new_order) = ifb_change.order {
             let mut order: [String; IFB_ORDER] = Default::default();
             for (slot_index, input) in new_order.into_iter().enumerate() {
@@ -740,13 +740,13 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
         if let Some(bus) = ifb_change.bus {
             ifb.order[0] = bus;
         }
-        if let Some(depth) = ifb_change.depth_db {
+        if let Some(depth) = ifb_change.depth_decibels {
             ifb.depth_decibels = depth;
         }
     }
-    if let Some(turret_change) = change.stn {
-        let turret = &mut coms.turrets[turret_change.n - 1];
-        for (value, target) in [(turret_change.mic, &mut turret.microphone_on), (turret_change.talkback, &mut turret.talkback)] {
+    if let Some(turret_change) = change.turret {
+        let turret = &mut coms.turrets[turret_change.number - 1];
+        for (value, target) in [(turret_change.microphone, &mut turret.microphone_on), (turret_change.talkback, &mut turret.talkback)] {
             if let Some(value) = value {
                 *target = value;
             }
@@ -755,10 +755,10 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
             turret.flick.set(flick);
         }
         for (value, target) in [
-            (turret_change.spk_db, &mut turret.speaker_decibels),
-            (turret_change.hs_l_db, &mut turret.headset_left_decibels),
-            (turret_change.hs_r_db, &mut turret.headset_right_decibels),
-            (turret_change.dim_db, &mut turret.dim_decibels),
+            (turret_change.speaker_decibels, &mut turret.speaker_decibels),
+            (turret_change.headset_left_decibels, &mut turret.headset_left_decibels),
+            (turret_change.headset_right_decibels, &mut turret.headset_right_decibels),
+            (turret_change.dim_decibels, &mut turret.dim_decibels),
         ] {
             if let Some(value) = value {
                 *target = value;
@@ -890,7 +890,7 @@ mod tests {
         for kind in ["LINE", "PNL", "STN"] {
             for number in 1..=8 {
                 let endpoint = format!("{kind}{number}");
-                assert!(SOURCES.contains(&endpoint.as_str()) && DESTS.contains(&endpoint.as_str()), "{endpoint} a source and a destination");
+                assert!(SOURCES.contains(&endpoint.as_str()) && DESTINATIONS.contains(&endpoint.as_str()), "{endpoint} a source and a destination");
                 assert!(RECEIVER_SLOTS.contains(&endpoint.to_ascii_lowercase().as_str()), "{endpoint} its own receiver");
                 assert_eq!(panel(&endpoint), Some((kind, number)));
             }
