@@ -522,12 +522,14 @@ impl Outside {
     }
 }
 
-/// Tells if `flow` is on program: the tally program/<flow> in the Tap's tally store is true (the NDI rack sets it).
+/// Tells if `flow` is on program: the tally program/<flow> in the Tap's tally store is true (the NDI rack sets it), or
+/// vmix/program/<flow> (the VISION MIXER sets it while a camera of that turret's announcer is on air).
 ///
-/// Why: the M755 of a turret lights red while its voice is on air over NDI (NDI.WBSps.ca#4). The tally store is a
-/// library, so COMS reads it without a dependency on the NDI plugin.
+/// Why: the M755 of a turret lights red while its voice is on air over NDI (NDI.WBSps.ca#4) or its camera is
+/// (XTM.WBSps.ca#226). Each writer has its own tally, so neither clears the other's. The tally store is a library, so
+/// COMS reads it without a dependency on either plugin.
 fn on_program(flow: &str) -> bool {
-    wbs_tally::value(&format!("program/{flow}")) == Some(Value::Bool(true))
+    ["program", "vmix/program"].iter().any(|writer| wbs_tally::value(&format!("{writer}/{flow}")) == Some(Value::Bool(true)))
 }
 
 /// Gives the GET /api/coms reply. Why: plugin.rs serves it.
@@ -915,6 +917,15 @@ mod tests {
         assert_eq!(status()["stn"][3]["program"], json!(false));
         wbs_tally::set("program/wbs-coms-mic3", "PROGRAM · wbs-coms-mic3", "NDI", json!(false), "ndi");
         assert_eq!(status()["stn"][2]["program"], json!(false));
+    }
+
+    /// Checks that a turret is on program while the VISION MIXER has its announcer's camera on air (XTM.WBSps.ca#226).
+    #[test]
+    fn vision_mixer_camera_lights_the_turret() {
+        wbs_tally::set("vmix/program/wbs-coms-mic6", "VISION MIXER · STATION 6 · CAMERA ON AIR", "VISION MIXER", json!(true), "tap");
+        assert_eq!(status()["stn"][5]["program"], json!(true));
+        wbs_tally::set("vmix/program/wbs-coms-mic6", "VISION MIXER · STATION 6 · CAMERA ON AIR", "VISION MIXER", json!(false), "tap");
+        assert_eq!(status()["stn"][5]["program"], json!(false));
     }
 
     #[test]
