@@ -3,15 +3,15 @@
  * What each key cell of a line or panel is assigned to.
  *
  * Why: the user asked for it (user, 2026-12-12: "i should be able to click on any of these... and assign it a new key
- * or a talk back module"). Each of the nine cells of an M494 (LINE n) or an M7880 (PNL n) is by default its line,
+ * or a talk back module"). Each of the nine cells of an M494 (LINE n) or an M7880 (`PNL n`) is by default its line,
  * PARTY (its own cell) or ALL. A click on the cell's name screen assigns it any destination of the intercom: a talk
- * bus (TB 1-4), a line, a panel, a turret, PARTY, an IFB, an AUX or a zone. The upper key then TALKs to it, the lower
+ * bus (TB 1-4), a line, a panel, a turret, PARTY, an IFB (Interruptible Foldback), an `AUX` or a zone. The upper key then TALKs to it, the lower
  * key LISTENs to it (when it is a source).
  *
  * Kept in localStorage `xtm.coms.keys` (shared through the STATEBASE of the TAP, like the names): { "LINE3": { "4":
  * "TB1" } }. A cell that is not in it has its default.
  *
- * Used by: web/index.ts (m494Panel, m494Wide, the screens, assign()).
+ * Used by: web/index.ts (lineModulePanel, widePanel, the screens, assign()).
  */
 
 /** The localStorage key. Why: the STATEBASE shares it (Statebase.WBSps.ca/web/statebase.ts SHARED). */
@@ -32,17 +32,17 @@ const read = (): Record<string, Record<string, string>> => {
   return map;
 };
 
-/** Gives what cell `i` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. */
-export const keyTarget = (panel: string, i: number): string | undefined => read()[panel]?.[String(i)];
+/** Gives what cell `cell` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. */
+export const keyTarget = (panel: string, cell: number): string | undefined => read()[panel]?.[String(cell)];
 
-/** Assigns cell `i` of `panel` to `target`; '' gives it back its default. */
-export const setKeyTarget = (panel: string, i: number, target: string): void => {
-  const m = { ...read() };
-  const p = { ...(m[panel] ?? {}) };
-  if (target) p[String(i)] = target; else delete p[String(i)];
-  if (Object.keys(p).length) m[panel] = p; else delete m[panel];
-  const text = JSON.stringify(m);
-  try { localStorage.setItem(KEYS_KEY, text); raw = text; map = m; } catch { raw = text; map = m; /* Private window: only for this visit. */ }
+/** Assigns cell `cell` of `panel` to `target`; '' gives it back its default. */
+export const setKeyTarget = (panel: string, cell: number, target: string): void => {
+  const assignments = { ...read() };
+  const cells = { ...(assignments[panel] ?? {}) };
+  if (target) cells[String(cell)] = target; else delete cells[String(cell)];
+  if (Object.keys(cells).length) assignments[panel] = cells; else delete assignments[panel];
+  const text = JSON.stringify(assignments);
+  try { localStorage.setItem(KEYS_KEY, text); raw = text; map = assignments; } catch { raw = text; map = assignments; /* Private window: only for this visit. */ }
 };
 
 /** Gives every target assigned on `panel`. Why: the faces light the lamps of the assigned keys. */
@@ -70,20 +70,20 @@ const pagesRead = (): Record<string, number> => {
 };
 /** Gives the page that `panel` (LINE3) shows; 0 when none was kept or the kept one is not a page. */
 export const keyPage = (panel: string): number => {
-  const p = pagesRead()[panel];
-  return Number.isInteger(p) && p! >= 0 && p! < PAGES ? p! : 0;
+  const page = pagesRead()[panel];
+  return Number.isInteger(page) && page! >= 0 && page! < PAGES ? page! : 0;
 };
 /** Keeps the page that `panel` shows. */
 export const setKeyPage = (panel: string, page: number): void => {
-  const m = pagesRead();
-  if (page) m[panel] = page; else delete m[panel];
-  try { localStorage.setItem(PAGES_KEY, JSON.stringify(m)); } catch { /* Private window: only for this visit. */ }
+  const pages = pagesRead();
+  if (page) pages[panel] = page; else delete pages[panel];
+  try { localStorage.setItem(PAGES_KEY, JSON.stringify(pages)); } catch { /* Private window: only for this visit. */ }
 };
-/** Gives the page one step in direction `dir` from `page`, round the ring (BACK on the first gives the last). */
-export const pageStep = (page: number, dir: 1 | -1): number => (page + dir + PAGES) % PAGES;
+/** Gives the page one step in `direction` from `page`, round the ring (BACK on the first gives the last). */
+export const pageStep = (page: number, direction: 1 | -1): number => (page + direction + PAGES) % PAGES;
 
 /**
- * Gives which of BACK and NEXT glow: the page that each goes to has a key that is live (`live[i]`: a key of cell i
+ * Gives which of BACK and NEXT glow: the page that each goes to has a key that is live (`live[cell]`: a key of that cell
  * is in).
  *
  * Why: a key that is in on a page not shown must not be lost (if it glows it goes). With three pages the two pages
@@ -91,6 +91,6 @@ export const pageStep = (page: number, dir: 1 | -1): number => (page + dir + PAG
  * key is, and one push shows it.
  */
 export const hiddenLive = (page: number, live: readonly boolean[]): { back: boolean; next: boolean } => {
-  const on = (p: number) => live.slice(p * PER_PAGE, (p + 1) * PER_PAGE).some(Boolean);
+  const on = (otherPage: number) => live.slice(otherPage * PER_PAGE, (otherPage + 1) * PER_PAGE).some(Boolean);
   return { back: on(pageStep(page, -1)), next: on(pageStep(page, 1)) };
 };

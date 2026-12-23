@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The M5040R of the INTERCOM: one ANC receiver that shows every message of the intercom, the newest at the foot: who,
+ * The M5040R of the INTERCOM: one ANC (Ancillary data) receiver that shows every message of the intercom, the newest at the foot: who,
  * when, and the words.
  *
  * Why: the user asked for it (user, 2026-12-16: "with the new space … an ANC receiver for all the communications
@@ -18,16 +18,16 @@ import { dotNameSvg } from '../../src/views/xtm/lib/dot-name';
 /** One line of the room. */
 interface Line { at: number; name: string; text: string; seq: number; sender: string }
 /** The characters of a row, and the rows that the window holds. Why: as large as a module of one unit lets them be. */
-const COLS = 14, ROWS = 22;
+const COLUMNS = 14, ROWS = 22;
 
-/** Cuts a text into rows of COLS characters, between words (a longer word is cut). */
-export function rowsOf(text: string, cols = COLS): string[] {
+/** Cuts a text into rows of COLUMNS characters, between words (a longer word is cut). */
+export function rowsOf(text: string, columns = COLUMNS): string[] {
   const out: string[] = [];
   let row = '';
-  for (let w of text.split(/\s+/).filter(Boolean)) {
-    if (row && row.length + 1 + w.length > cols) { out.push(row); row = ''; }
-    while (w.length > cols) { out.push(w.slice(0, cols)); w = w.slice(cols); }
-    row = row ? `${row} ${w}` : w;
+  for (let word of text.split(/\s+/).filter(Boolean)) {
+    if (row && row.length + 1 + word.length > columns) { out.push(row); row = ''; }
+    while (word.length > columns) { out.push(word.slice(0, columns)); word = word.slice(columns); }
+    row = row ? `${row} ${word}` : word;
   }
   if (row) out.push(row);
   return out;
@@ -54,13 +54,13 @@ class AncLog {
     if (this.busy) return;
     this.busy = true;
     try {
-      const r = await fetch(`${tapBase()}/api/anc/panels?panel=all`, { cache: 'no-store' });
-      const d = r.ok ? (await r.json()) as { lines?: Line[]; connected?: number; of?: number; subscriptions?: { id: string; connected: boolean; error: string }[] } : null;
-      this.lines = d?.lines ?? [];
-      this.state = d ? `${d.connected ?? 0}/${d.of ?? 0} PANELS CONNECTED` : 'UPDATE THE TAP';
-      this.lost = (d?.subscriptions ?? []).filter((s) => !s.connected).map((s) => `${s.id.replace('stn', 'TURRET ').replace('pnl', 'PANEL ')}: ${s.error || 'no stream'}`).join('\n');
+      const response = await fetch(`${tapBase()}/api/anc/panels?panel=all`, { cache: 'no-store' });
+      const reply = response.ok ? (await response.json()) as { lines?: Line[]; connected?: number; of?: number; subscriptions?: { id: string; connected: boolean; error: string }[] } : null;
+      this.lines = reply?.lines ?? [];
+      this.state = reply ? `${reply.connected ?? 0}/${reply.of ?? 0} PANELS CONNECTED` : 'UPDATE THE TAP';
+      this.lost = (reply?.subscriptions ?? []).filter((subscription) => !subscription.connected).map((subscription) => `${subscription.id.replace('stn', 'TURRET ').replace('pnl', 'PANEL ')}: ${subscription.error || 'no stream'}`).join('\n');
     } catch { this.lines = []; this.state = 'NO TAP'; this.lost = ''; } finally { this.busy = false; }
-    this.roots.forEach((r) => { if (isShown(r)) this.paint(r); });
+    this.roots.forEach((root) => { if (isShown(root)) this.paint(root); });
   }
 
   /** Writes each window under `root` whose messages changed. Why: after a poll, and after a face is drawn. */
@@ -69,20 +69,20 @@ class AncLog {
     if (!wins.length) return;
     const last = this.lines[this.lines.length - 1];
     const key = `${this.state}|${this.lost}|${last ? `${last.sender}|${last.seq}` : ''}`;
-    wins.forEach((w) => {
-      if (w.dataset.shown === key && w.firstElementChild) return;
-      w.dataset.shown = key;
+    wins.forEach((logWindow) => {
+      if (logWindow.dataset.shown === key && logWindow.firstElementChild) return;
+      logWindow.dataset.shown = key;
       // newest at the foot: take whole messages from the end until the window is full
-      const rows: { t: string; ink: 'yellow' | 'red' }[] = [];
-      for (let i = this.lines.length - 1; i >= 0 && rows.length < ROWS; i--) {
-        const l = this.lines[i]!, d = new Date(l.at * 1000), hm = [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
-        rows.unshift({ t: `${(l.name || '?').slice(0, COLS - 6)} ${hm}`, ink: 'yellow' }, ...rowsOf(l.text).map((t) => ({ t, ink: 'red' as const })));
+      const rows: { text: string; ink: 'yellow' | 'red' }[] = [];
+      for (let index = this.lines.length - 1; index >= 0 && rows.length < ROWS; index--) {
+        const line = this.lines[index]!, date = new Date(line.at * 1000), clock = [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
+        rows.unshift({ text: `${(line.name || '?').slice(0, COLUMNS - 6)} ${clock}`, ink: 'yellow' }, ...rowsOf(line.text).map((text) => ({ text, ink: 'red' as const })));
       }
-      if (!rows.length) rows.push(...rowsOf(this.state).map((t) => ({ t, ink: 'red' as const })));
+      if (!rows.length) rows.push(...rowsOf(this.state).map((text) => ({ text, ink: 'red' as const })));
       const shown = rows.slice(-ROWS);
-      while (shown.length < ROWS) shown.unshift({ t: '', ink: 'red' });
-      w.innerHTML = shown.map((r) => `<span>${dotNameSvg(r.t, COLS, r.ink)}</span>`).join('');
-      w.title = [this.state, this.lost, ...this.lines.slice(-8).map((l) => `${l.name}: ${l.text}`)].filter(Boolean).join('\n');
+      while (shown.length < ROWS) shown.unshift({ text: '', ink: 'red' });
+      logWindow.innerHTML = shown.map((row) => `<span>${dotNameSvg(row.text, COLUMNS, row.ink)}</span>`).join('');
+      logWindow.title = [this.state, this.lost, ...this.lines.slice(-8).map((line) => `${line.name}: ${line.text}`)].filter(Boolean).join('\n');
     });
   }
 }
