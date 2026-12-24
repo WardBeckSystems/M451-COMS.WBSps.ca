@@ -67,8 +67,8 @@ import { flowOptions } from '../../src/modules/flow-options';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
 import { shownFrames, putVar, isShown, onShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
-import { renderDotMatrix, DM_TALL, DM_R } from '../../src/views/xtm/lib/dot-matrix';
-import { DM_GREEN, DM_YELLOW } from '../../src/views/xtm/lib/dot-name';
+import { renderDotMatrix, DOT_MATRIX_TALL, DOT_MATRIX_RADIUS } from '../../src/views/xtm/lib/dot-matrix';
+import { DOT_MATRIX_GREEN, DOT_MATRIX_YELLOW } from '../../src/views/xtm/lib/dot-name';
 import { FONT_5X7 } from '../../src/views/xtm/lib/font-5x7';
 import { coms, SOURCES, DESTINATIONS, LINES, IFBS, KINDS, type Kind, type ReceiverSlot } from './coms';
 import { openDotMenu, dotMenuOpenFrom, closeDotMenu, type DotChoice } from '../../src/views/xtm/lib/dot-select';
@@ -117,12 +117,12 @@ function spreadLine(line: string, viewBoxWidth: number, top: number, on: string 
   const pitch = Math.max(6.2, (viewBoxWidth - 2) / Math.max(1, line.length));
   const firstLeft = (viewBoxWidth - pitch * line.length) / 2 + 1.6;
   const ink = typeof on === 'function' ? on : () => [on, off] as [string, string];
-  return [...line].map((character, characterIndex) => { const [lit, unlit] = ink(characterIndex); return renderDotMatrix(character, firstLeft + characterIndex * pitch, top, 1, lit, unlit, DM_TALL, DM_R); }).join('');
+  return [...line].map((character, characterIndex) => { const [lit, unlit] = ink(characterIndex); return renderDotMatrix(character, firstLeft + characterIndex * pitch, top, 1, lit, unlit, DOT_MATRIX_TALL, DOT_MATRIX_RADIUS); }).join('');
 }
 /** The ink of a COMS screen. */
 type Ink = 'red' | 'yellow' | 'green';
 /** Gives the lit and unlit colours of an ink. */
-const inkDots = (ink: Ink): [string, string] => ink === 'yellow' ? [DM_YELLOW, '#2a2304'] : ink === 'green' ? [DM_GREEN, '#0f1a12'] : ['#ff3b2f', '#1b1a1a'];
+const inkDots = (ink: Ink): [string, string] => ink === 'yellow' ? [DOT_MATRIX_YELLOW, '#2a2304'] : ink === 'green' ? [DOT_MATRIX_GREEN, '#0f1a12'] : ['#ff3b2f', '#1b1a1a'];
 /** Gives the width of a view box with the shape of a window of `left…right` by `top…bottom` and the height `viewBoxHeight`. Why: spreadLine fills that width. */
 const windowViewBoxWidth = (left: number, top: number, right: number, bottom: number, viewBoxHeight: number, least: number): number =>
   Math.max(least, viewBoxHeight * Math.abs(right - left) / Math.max(0.1, Math.abs(bottom - top)));
@@ -171,8 +171,8 @@ function screenTall(left: number, top: number, right: number, bottom: number, te
   // longer than the window scrolls instead of shrinking (user, 2026-12-13: "TURRET 8" squeezed; "never scale it down")
   const shown = dotMatrixText(text).trim().slice(0, per) || ' ';
   const viewBoxHeight = 19.5, pitch = 12.4, viewBoxWidth = shown.length * pitch + 1.6; // dots 2 apart both ways: letters not squeezed
-  const on = ink === 'yellow' ? DM_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
-  const dots = [...shown].map((character, characterIndex) => renderDotMatrix(character, 2 + characterIndex * pitch, 1, 2, on, off, DM_TALL, DM_R)).join('');
+  const on = ink === 'yellow' ? DOT_MATRIX_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
+  const dots = [...shown].map((character, characterIndex) => renderDotMatrix(character, 2 + characterIndex * pitch, 1, 2, on, off, DOT_MATRIX_TALL, DOT_MATRIX_RADIUS)).join('');
   return `<div class="coms-screen coms-full${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(left, top, right, bottom)}" title="${escapeHtml(title)}"><svg viewBox="0 0 ${viewBoxWidth.toFixed(1)} ${viewBoxHeight}" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
@@ -1071,7 +1071,7 @@ export class ComsView {
    */
   private pick(slot: ReceiverSlot, name: string): string {
     const current = coms.state.rx[slot]?.flow ?? '', currentLabel = coms.state.rx[slot]?.label ?? '';
-    const { attr: attributes, opts: optionsHtml } = flowOptions('coms', (flow) => flow.id.startsWith('wbs-coms-'), current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` });
+    const { attribute: attributes, options: optionsHtml } = flowOptions('coms', (flow) => flow.id.startsWith('wbs-coms-'), current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` });
     const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeHtml(current)}" selected>${escapeHtml(currentLabel || current)}</option>` : '';
     return `<select class="ir-rx-pick"${attributes} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${escapeHtml(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${optionsHtml}</select>`;
   }
