@@ -61,7 +61,7 @@
  */
 
 import { patchRack, markDrawn } from '../../src/modules/rack-patch';
-import { InsertRack, installKnobDefs, panelHtml, toT, fromT, rxScrew, rxSlotOpen, rxScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
+import { InsertRack, installKnobDefs, panelHtml, toT, fromT, receiverScrew, receiverSlotOpen, receiverScrewClick, moveVane, vuSize, type Panel, type PanelKnob, type PanelItem } from '../../src/modules/insert-rack';
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
 import { WBS_LOGO_PATH } from '../../src/views/xtm/lib/wbs-logo';
@@ -78,7 +78,7 @@ import { mountMc3, setMasterControlVenue, venuePickerHtml } from './mc3';
 import { timerCount, watchTimers } from '../../src/app/timer-feed';
 import { captioner, c303Html, c304Html, paintCaptions, pressCaptions, captionsApiOf } from '../../src/app/captioner-feed';
 import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/lower-unit-switcher';
-import { M462B, M466, m466m, M467, inY } from '../../src/modules/insert-faces';
+import { M462B, M466, makeCompressorMeterFace, M467, inRowHeight } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
 import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { BUSES, decibelsText, DESTINATION_GROUPS, escapeHtml, GROUP_START, kindOf, names, nice, ROUTER_NAME, routerNo, setName, SOURCE_GROUPS, whatIs, zonesNow } from './names';
@@ -187,7 +187,7 @@ const tapes = tapeStore('xtm.coms');
  */
 const numbers = (left: number, top: number, right: number, bottom: number, labels: string[], id = '', colour?: string) =>
   `<div class="coms-nums" style="${box(left, top, right, bottom)}">${labels.map((label, column) =>
-    maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { cls: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, col: colour })).join('')}</div>`;
+    maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { cls: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, colour: colour })).join('')}</div>`;
 /** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
 const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
 /**
@@ -918,9 +918,9 @@ const fed = (turretNumber: number, at: number): string => {
 const turretTaped = (face: InsertFace, turretNumber: number, at: number): InsertFace => {
   const facePanel = face.panel!, [store, id] = turretTapes(turretNumber)[at]!;
   return {
-    ...face, tapes: store, tapeMax: 16,
-    panel: { ...facePanel, items: [...facePanel.items, { kind: 'html', key: 'tape', at: [facePanel.w / 2, inY(facePanel) + 9], w: facePanel.w - 8 }] },
-    html: (values) => ({ ...(face.html?.(values) ?? {}), tape: maskingTape(store, id, fed(turretNumber, at), { cls: 'ir-tape', col: fedColour(turretNumber, at) }) }),
+    ...face, tapes: store, tapeMaximum: 16,
+    panel: { ...facePanel, items: [...facePanel.items, { kind: 'html', key: 'tape', at: [facePanel.w / 2, inRowHeight(facePanel) + 9], w: facePanel.w - 8 }] },
+    html: (values) => ({ ...(face.html?.(values) ?? {}), tape: maskingTape(store, id, fed(turretNumber, at), { cls: 'ir-tape', colour: fedColour(turretNumber, at) }) }),
   };
 };
 /**
@@ -929,7 +929,7 @@ const turretTaped = (face: InsertFace, turretNumber: number, at: number): Insert
  */
 const chainFaces = (turretNumber: number): InsertFace[] => [
   { ...M467, id: `M467.${40 + turretNumber}` }, turretTaped({ ...M462B, id: `M462B.${40 + turretNumber}` }, turretNumber, 2), { ...M466, id: `M466.${40 + turretNumber}` },
-  m466m(`M466.${40 + turretNumber}`, { store: meterTapes, id: `M466M.${40 + turretNumber}`, fallback: () => fed(turretNumber, 3), col: () => fedColour(turretNumber, 3) }),
+  makeCompressorMeterFace(`M466.${40 + turretNumber}`, { store: meterTapes, id: `M466M.${40 + turretNumber}`, fallback: () => fed(turretNumber, 3), colour: () => fedColour(turretNumber, 3) }),
 ];
 /** Tells if an event is on a turret's chain. Why: its own rack (InsertRack) handles it, not the INTERCOM. */
 const onChain = (eventOrElement: Event | Element): boolean => !!((eventOrElement instanceof Element ? eventOrElement : eventOrElement.target) as Element | null)?.closest?.('.coms-chain');
@@ -1096,9 +1096,9 @@ export class ComsView {
     }
     // the receivers hidden in the module's bottom screw, as on the insert racks (src/modules/insert-rack.ts)
     // no receivers (the TEST VUs): no drawer, no screw to open one
-    return `<div class="ir-slot coms-slot${hat ? rxSlotOpen(`coms.${moduleId}`) : ''}" data-rack-units="${units}">${hat ? `
+    return `<div class="ir-slot coms-slot${hat ? receiverSlotOpen(`coms.${moduleId}`) : ''}" data-rack-units="${units}">${hat ? `
       <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M7887' || model === 'M7886') && !PANEL ? `
-        <button type="button" class="coms-popout" data-coms-popout="${moduleId}" title="${escapeHtml(`${moduleId} alone in its own window, at its own address (…/${moduleId})`)}">POP OUT</button>` : ''}</div>${rxScrew(`coms.${moduleId}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
+        <button type="button" class="coms-popout" data-coms-popout="${moduleId}" title="${escapeHtml(`${moduleId} alone in its own window, at its own address (…/${moduleId})`)}">POP OUT</button>` : ''}</div>${receiverScrew(`coms.${moduleId}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
       <section class="wbs-mod ir-mod coms-mod" data-coms="${moduleId}" aria-label="${escapeHtml(label)}" title="${escapeHtml(does)}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeHtml(model)}</span></div>
         <div class="wbs-mod-does">${escapeHtml(does)}</div>
@@ -1478,7 +1478,7 @@ export class ComsView {
 
   /** Handles a click on a key, a crosspoint, a screw or a jump. Why: the keys and the matrix. */
   private click(clickEvent: Event): void {
-    if (rxScrewClick(clickEvent)) return;
+    if (receiverScrewClick(clickEvent)) return;
     // the super panel's LINE screen: the next line is the user's
     const superScreen = (clickEvent.target as HTMLElement).closest<HTMLElement>('[data-coms-super]');
     if (superScreen) { stepSuperLine(+(superScreen.dataset.comsSuper || 0)); this.render(); return; }
