@@ -6,7 +6,9 @@
 
 use crate::{ifb_default, ifb_input_ok, state, Coms, Crosspoint, DESTINATIONS, IFBS, IFB_ORDER, LINES, RECEIVER_SLOTS, SOURCES};
 use serde_json::{json, Map, Value};
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use wbs_rackio::lock;
 
 /// The layout version of coms.json: 2 since each panel is its own endpoint. Why: `load` maps an older save.
@@ -17,12 +19,30 @@ fn file() -> PathBuf {
     wbs_log::log_path().with_file_name("coms.json")
 }
 
+/// Puts new contents in the place of `path` in one step: `fill` writes a temporary file in the same folder
+/// (coms.json.new), that file goes to the disk, then it is renamed over `path`.
+///
+/// Why: a stop in the middle of a write (a crash, a power cut, a full disk) must leave the old file whole. A temporary
+/// file that such a stop leaves behind is written again from the start by the next save.
+fn replace_file(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    let temporary = path.with_extension("json.new");
+    let mut new_file = std::fs::File::create(&temporary)?;
+    fill(&mut new_file)?;
+    new_file.sync_all()?;
+    drop(new_file);
+    std::fs::rename(&temporary, path)
+}
+
 /// Writes the settings to coms.json (not the meters). The tests do not save. Why: the rack must come back after a
 /// restart.
 pub(crate) fn save() {
     if cfg!(test) {
         return; // The tests do not change the saved rack.
     }
+    // One save at a time, from the read of the state to the rename. Why: two POST requests at once share the temporary
+    // file, and the older state must not land after the newer one.
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _saving = lock(&SAVING);
     let coms = lock(state());
     let crosspoints: Map<String, Value> = coms.crosspoints.iter().map(|((source, destination), crosspoint)| (format!("{source}>{destination}"), json!({"on": crosspoint.on, "db": crosspoint.decibels}))).collect();
     let saved = json!({
@@ -32,16 +52,29 @@ pub(crate) fn save() {
         "stn": coms.turrets.iter().map(|turret| json!({"mic": turret.microphone_on, "spk_db": turret.speaker_decibels, "hs_l_db": turret.headset_left_decibels, "hs_r_db": turret.headset_right_decibels, "dim_db": turret.dim_decibels})).collect::<Vec<_>>(),
     });
     drop(coms);
-    if let Err(error) = std::fs::write(file(), serde_json::to_string_pretty(&saved).unwrap_or_default()) {
+    let contents = serde_json::to_string_pretty(&saved).unwrap_or_default();
+    if let Err(error) = replace_file(&file(), |new_file| new_file.write_all(contents.as_bytes())) {
         wbs_log::warn("coms", &format!("could not save {}: {error}", file().display()));
     }
 }
 
 /// Loads coms.json into the state, when it is there. Why: `start` calls it before the worker runs.
 pub(crate) fn restore() {
-    let Ok(text) = std::fs::read_to_string(file()) else { return };
-    let Ok(saved) = serde_json::from_str::<Value>(&text) else { return };
-    load(&mut lock(state()), &saved);
+    restore_from(&file(), &mut lock(state()));
+}
+
+/// Loads the saved file at `path` into `coms`. No file is a new rack. A file that cannot be read or does not parse is
+/// logged, and `coms` stays as it is. Why: a user whose settings did not come back must be able to find the reason.
+fn restore_from(path: &Path, coms: &mut Coms) {
+    let saved = match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<Value>(&text).map_err(|error| error.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => Err(error.to_string()),
+    };
+    match saved {
+        Ok(saved) => load(coms, &saved),
+        Err(error) => wbs_log::warn("coms", &format!("could not read {}, the saved settings are not loaded: {error}", path.display())),
+    }
 }
 
 /// Loads a saved rack into the state. Values outside their ranges are clamped.
@@ -118,5 +151,54 @@ pub(crate) fn load(coms: &mut Coms, saved: &Value) {
         if coms.receivers.get(&format!("stn{}", index + 1)).is_some_and(|flow| !flow.is_empty()) {
             turret.microphone_on = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives a new empty folder for one test. Why: the tests run at the same time and must not share files.
+    fn folder_for(test_name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("wbs-coms-store-{test_name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A save that stops half way leaves the old file whole, and the next save works over what it left.
+    #[test]
+    fn an_interrupted_save_keeps_the_old_file() {
+        let folder = folder_for("interrupted");
+        let path = folder.join("coms.json");
+        replace_file(&path, |new_file| new_file.write_all(b"{\"level_db\": -6.0}")).unwrap();
+        let stopped = replace_file(&path, |new_file| {
+            new_file.write_all(b"{\"level_")?;
+            Err(std::io::Error::other("stopped in the middle of the write"))
+        });
+        assert!(stopped.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"level_db\": -6.0}");
+        replace_file(&path, |new_file| new_file.write_all(b"{}")).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+        assert!(!path.with_extension("json.new").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A file that is cut short is logged with its path, and the rack stays as it was. No file is not a warning.
+    #[test]
+    fn a_file_that_does_not_parse_is_logged() {
+        let folder = folder_for("parse");
+        let path = folder.join("coms.json");
+        let mut coms = Coms::new();
+        let level_before = coms.level_decibels;
+        restore_from(&path, &mut coms);
+        std::fs::write(&path, "{\"level_db\": -6.0, \"xp\": {").unwrap();
+        restore_from(&path, &mut coms);
+        assert_eq!(coms.level_decibels, level_before);
+        let log = std::fs::read_to_string(wbs_log::log_path()).unwrap();
+        let warnings: Vec<&str> = log.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
+        assert_eq!(warnings.len(), 1, "one warning, for the cut file only: {warnings:?}");
+        assert!(warnings[0].contains("WARN") && warnings[0].contains("could not read"));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
