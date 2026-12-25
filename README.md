@@ -419,7 +419,7 @@ The plugin `microcom` of the Tap answers here; its code is not in this repo.
 | Call | Fields |
 |---|---|
 | `GET /api/coms` | Everything: the receivers, the keys, the crosspoints, the levels, the meters, the flows |
-| `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10, dim_db?: -60…0}}` · `{ndi_line: {n: 1…4, on: bool, source?: NDI source}}` |
+| `POST /api/coms` | `{rx: {op\|prod\|program\|line1…8\|pnl1…8\|stn1…8\|ifb1…8\|cue1…8\|pnlcue1…8\|ret1…8: flow}}` · `{op_talk\|prod_talk\|slate: bool}` · `{threshold_db: -40…0}` · `{level_db: -20…10}` · `{xp: {src, dst, on?, db?: -60…10}}` · `{all: bool}` · `{ifb: {n: 1…8, order?: [5 inputs], slot?: 1…5, input?, bus? (old form of slot 1), depth_db?: -40…0}}` · `{stn: {n: 1…8, mic?, talkback?, flick?, spk_db?\|hs_l_db?\|hs_r_db?: -60…10, dim_db?: -60…0}}` · `{ndi_line: {n: 1…4, on: bool, source?: NDI source}}` |
 
 The Tap keeps the settings in `coms.json` beside its log. After a restart, every turret mic is OFF (its M755 lamp is green): MIC ON is saved but never restored, so a mic cannot go live with nobody at the turret. The levels, receivers and crosspoints come back as saved. A line that has no turret patched and no save keeps the default MIC ON.
 
@@ -436,6 +436,9 @@ cleared if it still takes NDI RX n; NDI RX n keeps its source. COMS sets NDI onl
 NDI says how many slots it has (4: LINE 1 … 4). The loop guard checks the line's new receiver: when NDI RX n takes
 our own NDI TX n the line would hear itself, so the POST is refused and NDI goes back as it was. An install that may
 not transmit refuses it too (409 from NDI).
+
+`GET /api/coms/endpoint?slot=<slot>` and `POST /api/coms/endpoint` are internal. The endpoint processes use them. Do
+not use them from other programs.
 
 ### Parameters
 
@@ -692,43 +695,43 @@ Crate [`wbs-coms`](https://github.com/WardBeckSystems/M451-COMS.WBSps.ca/tree/ma
 
 | Public item | What it does |
 |---|---|
-| `const CHAIN: [&str; 3] = ["M467", "M462B", "M466"]` | The modules of a turret's mic chain, in the order of the signal: gate, EQ, compressor. |
-| `fn chain_module(n: usize, k: usize) -> String` | Gives the bucket module at place `k` of the chain of turret `n` (1-based): M467.41, M462B.41, M466.41 for STN 1 … .48. |
+| `const CHAIN: [&str; 3] = ["M467", "M462B", "M466"]` | The modules of a turret's microphone chain, in the order of the signal: gate, equaliser, compressor. |
+| `fn chain_module(turret_number: usize, place: usize) -> String` | Gives the bucket module at place `place` of the chain of turret `turret_number` (1-based): M467.41, M462B.41, M466.41 for `STN` 1 … .48. |
 | `fn rack_out(id: &str) -> String` | Gives the output flow of a bucket module (the name that apps/racks gives it). |
-| `fn chain_source(n: usize, k: usize) -> String` | Gives the source of place `k` of the chain of turret `n`: the turret's mic send, then the output of the module before. |
+| `fn chain_source(turret_number: usize, place: usize) -> String` | Gives the source of place `place` of the chain of turret `turret_number`: the turret's microphone send, then the output of the module before. |
 | `const ENDPOINT_KINDS: [&str; 3] = ["line", "pnl", "stn"]` | The kinds of endpoint, as their receiver slots name them (line1 …, pnl1 …, stn1 …). |
-| `fn rx_flow(slot: &str) -> String` | Gives the flow id of the endpoint `slot`'s receive: wbs-coms-&lt;slot>rx. |
-| `fn run(kind: &str, n: u32)` | Runs the endpoint `kind` number `n` until the Tap stops. |
+| `fn receive_flow(slot: &str) -> String` | Gives the flow id of the endpoint `slot`'s receive: `wbs-coms-<slot>rx`. |
+| `fn run(kind: &str, number: u32)` | Runs the endpoint `kind` `number` until the Tap stops. |
 | `fn start()` | Starts the engine once: it loads coms.json, starts the worker and wires the turrets' chains after 2 s. |
-| `fn hw_inputs() -> Vec<Value>` | Gives the sound card inputs of this machine (the PipeWire / PulseAudio sources that are not monitors or the Tap's own), as receiver values `hw:<name>` with … |
+| `fn sound_card_inputs() -> Vec<Value>` | Gives the sound card inputs of this machine (the PipeWire / PulseAudio sources that are not monitors or the Tap's own), as receiver values `hw:<name>` with … |
 | `fn plug()` | Plugs the COMS engine into the host: the route, the signal path, the parameters, and the start of the engine after 3 s. |
 | `struct Receiver` (`types`) | A receiver slot: the flow that it takes ("" for none) and the label of that flow. |
-| `struct HwInput` (`types`) | A sound card input of this machine, as a receiver value. |
-| `struct Xp` (`types`) | One crosspoint of the matrix. |
-| `struct Ifb` (`types`) | An IFB: its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes down. |
-| `struct Stn` (`types`) | An M7886 announcer turret, STN n: its mic latched (MIC ON / OFF) or held (TALKBACK), and its listening levels. |
+| `struct SoundCardInput` (`types`) | A sound card input of this machine, as a receiver value. |
+| `struct CrosspointState` (`types`) | One crosspoint of the matrix. |
+| `struct Ifb` (`types`) | An IFB (Interruptible Foldback): its INTERRUPT ORDER (five inputs, each a gate; the first open one is heard) and how far the program goes down. |
+| `struct TurretState` (`types`) | An M7886 announcer turret, `STN n`: its microphone latched (`MIC ON` / `OFF`) or held (TALKBACK), and its listening levels. |
 | `struct Coms` (`types`) | The GET /api/coms reply. |
-| `struct XpSet` (`body`) | A change to one crosspoint of the MATRIX. |
-| `struct IfbSet` (`body`) | A change to one IFB. |
-| `struct StnSet` (`body`) | A change to one turret (M7886 station). |
-| `struct NdiLineSet` (`body`) | The NDI LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). |
+| `struct CrosspointSet` (`body`) | A change to one crosspoint of the MATRIX. |
+| `struct IfbSet` (`body`) | A change to one IFB (Interruptible Foldback). |
+| `struct TurretSet` (`body`) | A change to one turret (M7886 station). |
+| `struct NdiLineSet` (`body`) | The NDI (Network Device Interface) LINE preset of one coms line (ndi_line.rs, NDI.WBSps.ca#6). |
 | `struct ComsPost` (`body`) | The POST /api/coms body: each key that is there changes. |
-| `fn parse(d: &Map<String, Value>) -> Result<ComsPost, String>` (`body`) | Reads a POST /api/coms body into its typed form, with the errors that `post` gives. |
-| `const RATE: u32 = 48000` | The sample rate of the engine and of each flow, in Hz. |
+| `fn parse(body: &Map<String, Value>) -> Result<ComsPost, String>` (`body`) | Reads a POST /api/coms body into its typed form, with the errors that `post` gives. |
+| `const RATE: u32 = 48000` | The sample rate of the engine and of each flow, in hertz. |
 | `const KINDS: [&str; 3] = ["LINE", "PNL", "STN"]` | The three kinds of panel, eight of each: the M7887 lines, the M7880 panels, the M7886 turrets. |
-| `const SOURCES: [&str; 32] = ["TALK", "PROGRAM",` | The sources of the matrix (the rows): TALK, PROGRAM, each panel, and the router's transmitters. |
-| `fn panel(s: &str) -> Option<(&'static str, usize)>` | Gives the kind and the number of a panel endpoint (LINE n, PNL n, STN n). |
-| `const ROUTER: [(&str, &str); 6]` | The router's transmitters, which are sources on the matrix too, with the flows that they write. |
-| `const DESTS: [&str; 57] = ["TB1", "TB2", "TB3", "TB4",` | The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, AUX 1 … 4 and ZONE 1 … 16. |
-| `const RX: [&str; 59] = ["op", "prod", "program",` | The receivers: the two mics of the M451, the cue feed, each panel's own receive, the programs of the eight IFBs, each panel's own CUE input, and each IFB's RETURN. |
+| `const SOURCES: [&str; 40] = ["TALK", "PROGRAM",` | The sources of the matrix (the rows): TALK, PROGRAM, each panel, and the router's transmitters. |
+| `fn panel(endpoint_name: &str) -> Option<(&'static str, usize)>` | Gives the kind and the number of a panel endpoint (LINE n, `PNL n`, `STN n`). |
+| `const ROUTER: [(&str, &str); 14]` | The router's transmitters, which are sources on the matrix too, with the flows that they write. |
+| `const DESTINATIONS: [&str; 57] = ["TB1", "TB2", "TB3", "TB4",` | The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, `AUX` 1 … 4 and ZONE 1 … 16. |
+| `const RECEIVER_SLOTS: [&str; 59] = ["op", "prod", "program",` | The receivers: the two microphones of the M451, the cue feed, each panel's own receive, the programs of the eight IFBs, each panel's own CUE input, and each IFB's RETURN. |
 | `const IFBS: usize = 8` | The number of IFBs. |
 | `const LINES: usize = 8` | The number of panels of each kind (8 lines, 8 panels, 8 turrets). |
 | `const IFB_ORDER: usize = 5` | The number of inputs of an IFB's INTERRUPT ORDER: each input is a gate that is open while it carries talk, and the first open one in the order is heard. |
 | `const IFB_BUSES: [&str; 5] = ["TB1", "TB2", "TB3", "TB4", "PARTY"]` | The buses that an IFB input can take, besides the sources. |
-| `fn flow_id(dst: &str) -> String` | Gives the MXL flow id of a COMS output (wbs-coms-&lt;name>). |
+| `fn flow_id(destination: &str) -> String` | Gives the MXL flow id of a COMS output (wbs-coms-&lt;name>). |
 | `fn status() -> Value` | Gives the GET /api/coms reply. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of the COMS engine (GET /api/plugins): the M451 master, the eight M7887 lines, the eight M7880 panels, the eight M7886 turrets, the eight … |
-| `fn post(d: &Map<String, Value>) -> Result<Value, String>` | Applies a POST /api/coms body to the state, saves it and gives the new GET reply. |
+| `fn post(request_body: &Map<String, Value>) -> Result<Value, String>` | Applies a POST /api/coms body to the state, saves it and gives the new GET reply. |
 
 </details>
 
@@ -999,52 +1002,52 @@ Crate [`wbs-microcom`](https://github.com/WardBeckSystems/Microcom-Simulator/tre
 
 | Export | File | What it is |
 |---|---|---|
-| `rowsOf(text, cols)` | [web/anc-log.ts](web/anc-log.ts) | Cuts a text into rows of COLS characters, between words (a longer word is cut). |
+| `rowsOf(text, columns)` | [web/anc-log.ts](web/anc-log.ts) | Cuts a text into rows of COLUMNS characters, between words (a longer word is cut). |
 | `const ancLogHtml` | [web/anc-log.ts](web/anc-log.ts) | Gives the window of the log on a face. |
 | `const ancLog` | [web/anc-log.ts](web/anc-log.ts) | The one client of the transcript. |
-| `const ancScreen` | [web/anc-screen.ts](web/anc-screen.ts) | Gives the window on a face for receiver `id` (stn1 … 8, pnl1 … 8), `cols` characters wide. |
+| `const ancScreen` | [web/anc-screen.ts](web/anc-screen.ts) | Gives the window on a face for receiver `id` (stn1 … 8, pnl1 … 8), `columns` characters wide. |
 | `const ancPanels` | [web/anc-screen.ts](web/anc-screen.ts) | The one client of the receivers. |
 | `openAnc(screen, name)` | [web/anc-screen.ts](web/anc-screen.ts) | Opens the overlay over the module of `screen`: the group (its stream and who is in it), the history, and the reply. |
 | `const LINES` | [web/coms.ts](web/coms.ts) | The numbers of the panels of each kind: eight. |
-| `const KINDS` | [web/coms.ts](web/coms.ts) | The three kinds of panel: LINE n (the M494), PNL n (the M7880), STN n (the M7886). |
+| `const KINDS` | [web/coms.ts](web/coms.ts) | The three kinds of panel: LINE n (the M494), `PNL n` (the M7880), `STN n` (the M7886). |
 | `const SOURCES` | [web/coms.ts](web/coms.ts) | The sources of the matrix (the rows), in the Tap's order. |
-| `const IFBS` | [web/coms.ts](web/coms.ts) | The numbers of the IFBs, each with a RETURN ("Each IFB needs a return"). |
-| `const DESTS` | [web/coms.ts](web/coms.ts) | The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, the faders' AUX 1-4 and ZONE 1-16. |
-| `const RX_SLOTS` | [web/coms.ts](web/coms.ts) | Each receiver slot, in the Tap's order. |
+| `const IFBS` | [web/coms.ts](web/coms.ts) | The numbers of the IFBs, each with a RETURN ("Each `IFB` needs a return"). |
+| `const DESTINATIONS` | [web/coms.ts](web/coms.ts) | The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, the faders' `AUX` 1-4 and ZONE 1-16. |
+| `const RECEIVER_SLOTS` | [web/coms.ts](web/coms.ts) | Each receiver slot, in the Tap's order. |
 | `const coms` | [web/coms.ts](web/coms.ts) | The one client of the COMS engine. |
-| `screen(x0, y0, x1, y1, cells, title, width, ink, rows)` | [web/index.ts](web/index.ts) | Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. |
+| `screen(left, top, right, bottom, cells, title, width, ink, rows)` | [web/index.ts](web/index.ts) | Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. |
 | `class ComsView` | [web/index.ts](web/index.ts) | The view of the COMS bucket (or of the IFBs): it draws the modules, follows the Tap, and sends the user's changes. |
-| `const keyTarget` | [web/keys.ts](web/keys.ts) | Gives what cell `i` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. |
-| `const setKeyTarget` | [web/keys.ts](web/keys.ts) | Assigns cell `i` of `panel` to `target`; '' gives it back its default. |
+| `const keyTarget` | [web/keys.ts](web/keys.ts) | Gives what cell `cell` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. |
+| `const setKeyTarget` | [web/keys.ts](web/keys.ts) | Assigns cell `cell` of `panel` to `target`; '' gives it back its default. |
 | `const keyTargets` | [web/keys.ts](web/keys.ts) | Gives every target assigned on `panel`. |
 | `const PAGES` | [web/keys.ts](web/keys.ts) | The number of pages, and of cells on a page. |
 | `const keyPage` | [web/keys.ts](web/keys.ts) | Gives the page that `panel` (LINE3) shows; 0 when none was kept or the kept one is not a page. |
 | `const setKeyPage` | [web/keys.ts](web/keys.ts) | Keeps the page that `panel` shows. |
-| `const pageStep` | [web/keys.ts](web/keys.ts) | Gives the page one step in direction `dir` from `page`, round the ring (BACK on the first gives the last). |
-| `const hiddenLive` | [web/keys.ts](web/keys.ts) | Gives which of BACK and NEXT glow: the page that each goes to has a key that is live (`live[i]`: a key of cell i is in). |
+| `const pageStep` | [web/keys.ts](web/keys.ts) | Gives the page one step in `direction` from `page`, round the ring (BACK on the first gives the last). |
+| `const hiddenLive` | [web/keys.ts](web/keys.ts) | Gives which of BACK and NEXT glow: the page that each goes to has a key that is live (`live[cell]`: a key of that cell is in). |
 | `class TapSocket` | [web/mc3-socket.ts](web/mc3-socket.ts) | The engine's WebSocket over the Tap's HTTP. |
-| `tapHasEngine()` | [web/mc3-socket.ts](web/mc3-socket.ts) | Tells if the Tap has the MICROCOM engine (wait max. 1.5 s). |
+| `tapHasEngine()` | [web/mc3-socket.ts](web/mc3-socket.ts) | Tells if the Tap has the MICROCOM engine (wait at most 1.5 s). |
 | `mountMc3(glass)` | [web/mc3.ts](web/mc3.ts) | Puts the screen into a module's glass (`[data-mc3]`). |
 | `productionOf(rack, key)` | [web/mc3.ts](web/mc3.ts) | Gives the production of a place (production n is venue n, data/venues.json), or -1. |
 | `showVenue(rack, key)` | [web/mc3.ts](web/mc3.ts) | Shows the production of the picked place on the screen. |
-| `mcrVenue()` | [web/mc3.ts](web/mc3.ts) | Gives the venue that MASTER CONTROL controls: the engine's facMeta `controls` when the software has the engine's snapshot. |
+| `masterControlVenue()` | [web/mc3.ts](web/mc3.ts) | Gives the venue that MASTER CONTROL controls: the engine's facMeta `controls` when the software has the engine's snapshot. |
 | `venuePickerHtml()` | [web/mc3.ts](web/mc3.ts) | Gives the VENUE picker of the module: each venue, by its bucket (a &lt;select>; the bucket draws it as a dot-matrix screen). |
-| `setMcrVenue(f)` | [web/mc3.ts](web/mc3.ts) | Sets the venue that MASTER CONTROL controls: the extended keys of its panel go to the panels and the talent of that production, through the engine that the screen uses. |
-| `const esc` | [web/names.ts](web/names.ts) | Escapes a value for HTML. |
+| `setMasterControlVenue(venue)` | [web/mc3.ts](web/mc3.ts) | Sets the venue that MASTER CONTROL controls: the extended keys of its panel go to the panels and the talent of that production, through the engine that the screen uses. |
+| `const escapeHtml` | [web/names.ts](web/names.ts) | Escapes a value for HTML (HyperText Markup Language). |
 | `const BUSES` | [web/names.ts](web/names.ts) | The buses: the four talk buses and the party bus. |
 | `const names` | [web/names.ts](web/names.ts) | The names that the user gave, by endpoint. |
 | `const setName` | [web/names.ts](web/names.ts) | Sets or clears (empty) the name of an endpoint and keeps it in this browser. |
 | `const nice` | [web/names.ts](web/names.ts) | Gives the name to show for an endpoint: the user's name, else the zone's name, else "LINE 3". |
 | `const zonesNow` | [web/names.ts](web/names.ts) | Gives the zone names of the place, as loudspeakers.ts keeps them. |
-| `const kindOf` | [web/names.ts](web/names.ts) | Gives the kind and number of a panel endpoint (LINE n, PNL n, STN n), else null. |
-| `const whatIs` | [web/names.ts](web/names.ts) | Gives what a destination is, for its title: the module of a panel, the faders' AUX bus, the IFB or the zone. |
+| `const kindOf` | [web/names.ts](web/names.ts) | Gives the kind and number of a panel endpoint (LINE n, `PNL n`, `STN n`), else null. |
+| `const whatIs` | [web/names.ts](web/names.ts) | Gives what a destination is, for its title: the module of a panel, the faders' `AUX` bus, the IFB or the zone. |
 | `const ROUTER_NAME` | [web/names.ts](web/names.ts) | The names of the router's transmitters on the matrix (the router's names, WebRouter SHORT_OUT). |
 | `const routerNo` | [web/names.ts](web/names.ts) | Gives the number to show for a router source: its key MXL67-n is the X67-n. |
-| `const SRC_GROUPS` | [web/names.ts](web/names.ts) | The rows of the MATRIX in sections: the M451's two, then each kind of panel, then the router. |
-| `const DEST_GROUPS` | [web/names.ts](web/names.ts) | The columns of the MATRIX, in groups under a header row. |
+| `const SOURCE_GROUPS` | [web/names.ts](web/names.ts) | The rows of the MATRIX in sections: the M451's two, then each kind of panel, then the router. |
+| `const DESTINATION_GROUPS` | [web/names.ts](web/names.ts) | The columns of the MATRIX, in groups under a header row. |
 | `const GROUP_START` | [web/names.ts](web/names.ts) | The first column of each group. |
-| `const dB` | [web/names.ts](web/names.ts) | Gives a level as text: −∞ at −60 dB and below, else a sign and the value. |
-| `const testOn` | [web/test-points.ts](web/test-points.ts) | The point of each of the four VUs (kind:name, e.g. dst:TB1). |
+| `const decibelsText` | [web/names.ts](web/names.ts) | Gives a level as text: −∞ at −60 decibels and below, else a sign and the value. |
+| `const testOn` | [web/test-points.ts](web/test-points.ts) | The point of each of the four VUs (kind:name, for example `dst:TB1`). |
 | `const setTest` | [web/test-points.ts](web/test-points.ts) | Sets the point of VU i and keeps it in this browser. |
 | `const testDbfs` | [web/test-points.ts](web/test-points.ts) | Gives the level of a test point, in dBFS. |
 | `const testName` | [web/test-points.ts](web/test-points.ts) | Gives the short name of a test point for the VU's screen. |
@@ -1052,7 +1055,7 @@ Crate [`wbs-microcom`](https://github.com/WardBeckSystems/Microcom-Simulator/tre
 
 </details>
 
-`data-*` handles (the code looks for them): `data-anc-back`, `data-anc-to`, `data-coms`, `data-coms-anc`, `data-coms-anc-cols`, `data-coms-anclog`, `data-coms-assign`, `data-coms-chain`, `data-coms-jump`, `data-coms-lamps`, `data-coms-max`, `data-coms-name`, `data-coms-order`, `data-coms-page`, `data-coms-pick`, `data-coms-popout`, `data-coms-rx`, `data-coms-super`, `data-coms-test`, `data-db`, `data-dst`, `data-dst-bar`, `data-ir-key`, `data-ir-lamp`, `data-ir-mod`, `data-ir-vu`, `data-mc3`, `data-mc3-venue`, `data-mtape`, `data-shown`, `data-src`, `data-src-bar`, `data-wired`, `data-xp`.
+`data-*` handles (the code looks for them): `data-anc-back`, `data-anc-to`, `data-coms`, `data-coms-anc`, `data-coms-anc-cols`, `data-coms-anclog`, `data-coms-assign`, `data-coms-chain`, `data-coms-jump`, `data-coms-lamps`, `data-coms-max`, `data-coms-name`, `data-coms-order`, `data-coms-page`, `data-coms-pick`, `data-coms-popout`, `data-coms-rx`, `data-coms-super`, `data-coms-test`, `data-coms-timer`, `data-count`, `data-db`, `data-dst`, `data-dst-bar`, `data-ir-key`, `data-ir-lamp`, `data-ir-mod`, `data-ir-vu`, `data-mc3`, `data-mc3-venue`, `data-mtape`, `data-shown`, `data-src`, `data-src-bar`, `data-wired`, `data-xp`.
 
 `data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-dm-rows`, `data-dst-head`, `data-rack-break`, `data-rack-grow`, `data-rack-units`, `data-src-head`, `data-title`.
 <!-- /made:hooks -->
@@ -1072,11 +1075,11 @@ The example [rust/src/lib.rs](rust/src/lib.rs):
 ```rust
 use wbs_coms::{body, flow_id};
 
-let d = serde_json::json!({"xp": {"src": "TALK", "dst": "TB1", "on": true, "db": -6}});
-let change = body::parse(d.as_object().unwrap()).unwrap();
-let xp = change.xp.unwrap();
-assert_eq!((xp.src.as_str(), xp.on, xp.db), ("TALK", Some(true), Some(-6.0)));
-assert_eq!(flow_id(&xp.dst), "wbs-coms-tb1");
+let request_body = serde_json::json!({"xp": {"src": "TALK", "dst": "TB1", "on": true, "db": -6}});
+let change = body::parse(request_body.as_object().unwrap()).unwrap();
+let crosspoint = change.crosspoint.unwrap();
+assert_eq!((crosspoint.source.as_str(), crosspoint.on, crosspoint.decibels), ("TALK", Some(true), Some(-6.0)));
+assert_eq!(flow_id(&crosspoint.destination), "wbs-coms-tb1");
 
 let bad = serde_json::json!({"xp": {"src": "TALK", "dst": "NOWHERE"}});
 assert!(body::parse(bad.as_object().unwrap()).is_err());
@@ -1123,7 +1126,7 @@ cargo test -p wbs-coms
 - **As a face**: the XTM mounts this repo as `COMS.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/app.ts`):
 
   ```ts
-  mountLazy(comsStageEl, () => import('../COMS.WBSps.ca/web'), (m, el) => new m.ComsView(el).build());
+  mountLazy(comsStageElement, () => import('../COMS.WBSps.ca/web'), (loaded, element) => new loaded.ComsView(element).build());
   ```
 - **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
 <!-- /made:reuse -->
@@ -1157,6 +1160,10 @@ contract).
 | File | Job |
 |---|---|
 | `rust/src/lib.rs` | The names of the matrix, the bucket's state, `GET`/`POST /api/coms` and the devices list |
+| `rust/src/body.rs`, `rust/src/types.rs` | The typed `POST` body and `GET` reply; their JSON (JavaScript Object Notation) Schemas are in `rust/schema/` |
+| `rust/src/talk.rs` | `GET /api/coms/talk`: who talks now |
+| `rust/src/turret.rs` | The output of a turret: speaker and headset levels, speaker DIM |
+| `rust/src/failover.rs` | The A/B select of each endpoint: the raw receive or its WebRTC (Web Real-Time Communication) backup |
 | `rust/src/engine.rs` | The 48 kHz engine: the M451, the matrix, the turrets, the IFBs and the output flows |
 | `rust/src/endpoint.rs` | The 24 endpoints (LINE 1-8, PANEL 1-8, TURRET 1-8): each one's receiver, A/B failover and turret mic chain, written to `wbs-coms-<slot>rx`. In a split Tap (`WBS_PROCESSES=racks`) each is its own process (`ward-beck-turret-3`, `ward-beck-panel-1`, `ward-beck-line-8`); in one process each is a thread `coms-<slot>`. Why: user, 2026-12-13: "Each turret and each panel ... should be a process". The matrix stays in one process: each mix needs all sources. |
 | `rust/src/inputs.rs` | The receivers: an MXL flow or a sound card input (parec) |
@@ -1168,6 +1175,9 @@ contract).
 | `web/index.ts` | The face: the modules of the bucket, their clicks and their lamps |
 | `web/coms.ts` | The face's state: the poll of `GET /api/coms` and the `POST`s |
 | `web/names.ts` | The names on the faces: the user's names, the zone names, the matrix groups |
+| `web/api-types.ts` | GENERATED types of the reply and the body; do not edit |
+| `web/keys.ts` | The key assignments and the pages of keys |
+| `web/anc-log.ts`, `web/anc-screen.ts` | The messages of the intercom and their window on a face |
 | `web/test-points.ts` | The points that the TEST VUs read |
 | `web/mc3.ts` | MICROCOM III: the screen and the venues |
 | `web/mc3-socket.ts` | The WebSocket of the MICROCOM engine over the Tap's HTTP |
@@ -1177,6 +1187,22 @@ contract).
 The panel parts come from the XTM's `src/modules/insert-rack.ts`; the screens and the keyboard from its
 `src/views/xtm/lib/` dot matrix; the chain faces (M462B, M466, M466M, M467) through the shell's
 `src/modules/insert-faces.ts`.
+
+## Install
+
+The Audio Tap contains the plugin of this module. The XTM contains the face. You do not install the module alone.
+
+```sh
+git clone --recursive https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap.git
+bash Ward-Beck-Audio-Tap/linux/install.sh
+```
+
+The installer asks for a profile and shows each change before it starts.
+
+## MIDI (Musical Instrument Digital Interface) 2.0
+
+The draft profile is in [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json).
+`midi2_profiles.py` writes these files. Do not edit them.
 
 ## Licence
 
