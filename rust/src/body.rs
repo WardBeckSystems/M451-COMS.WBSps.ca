@@ -228,7 +228,7 @@ pub fn parse(body: &Map<String, Value>) -> Result<ComsPost, String> {
         if source == destination {
             return Err(format!("{source} cannot feed itself"));
         }
-        change.crosspoint = Some(CrosspointSet { source: source, destination: destination, on: switch(fields, "on"), decibels: level_at(fields, "db", -60.0, 10.0)? });
+        change.crosspoint = Some(CrosspointSet { source, destination, on: switch(fields, "on"), decibels: level_at(fields, "db", -60.0, 10.0)? });
     }
     change.all = switch(body, "all");
     if let Some(Value::Object(fields)) = body.get("ifb") {

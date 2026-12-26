@@ -456,10 +456,10 @@ impl Coms {
         types::Coms {
             sources: to_strings(&SOURCES), destinations: to_strings(&DESTINATIONS), receiver_slots: to_strings(&RECEIVER_SLOTS),
             sound_card_inputs: out.hardware_inputs.iter().map(|input| types::SoundCardInput { id: text(input, "id"), label: text(input, "label") }).collect(),
-            receivers: receivers, operator_talk: self.operator_talk, producer_talk: self.producer_talk, slate: self.slate,
+            receivers, operator_talk: self.operator_talk, producer_talk: self.producer_talk, slate: self.slate,
             threshold_decibels: self.threshold_decibels, level_decibels: self.level_decibels,
             gain_reduction_decibels: (self.gain_reduction_decibels * 10.0).round() / 10.0,
-            crosspoints: crosspoints,
+            crosspoints,
             ifb_inputs: IFB_BUSES.iter().chain(SOURCES.iter()).map(|input| input.to_string()).collect(),
             ifb: self.ifb.iter().enumerate().map(|(index, ifb)| types::Ifb {
                 number: index + 1, bus: ifb.order[0].clone(), order: ifb.order.to_vec(), depth_decibels: ifb.depth_decibels,
