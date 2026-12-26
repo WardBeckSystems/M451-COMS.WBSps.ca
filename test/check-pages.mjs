@@ -10,7 +10,7 @@
  * Run: node COMS.WBSps.ca/test/check-pages.mjs (from the XTM (Ward-Beck XTM console); module-test.mjs runs it).
  */
 import { build } from 'rolldown';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -55,7 +55,7 @@ store.set('xtm.coms.pages', 'not json');
 eq(K2.keyPage('LINE2'), 0, 'a store that does not parse gives the first');
 
 // 4. The face uses it: one page of three cells, BACK / NEXT with their lamps from hiddenLive, a tap on the screen steps.
-const face = readFileSync(join(repository, 'web', 'index.ts'), 'utf8');
+const face = ['panels', 'view'].flatMap((folder) => readdirSync(join(repository, 'web', folder)).sort().map((name) => readFileSync(join(repository, 'web', folder, name), 'utf8'))).join('\n');
 for (const [what, re] of [
   ['the M7887 draws one page of cells', /\[0, 1, 2\]\.flatMap\(\(place\): PanelItem\[\] => cellKeys\('LINE', lineNumber, keyPage\(`LINE\$\{lineNumber\}`\) \* PER_PAGE \+ place/],
   ['BACK and NEXT keys', /key: 'page_back'[\s\S]*key: 'page_next'/],
@@ -64,7 +64,7 @@ for (const [what, re] of [
   ['a tap on the screen steps', /setKeyPage\(panel, pageStep\(keyPage\(panel\), 1\)\)/],
   ['the tape follows the page', /`LINE\$\{lineNumber\}\.\$\{page\}`\)[\s\S]{0,120}\(keyPage\(`LINE\$\{lineNumber\}`\)\)/],
   ['a hold drops on pointercancel', /'pointercancel'/],
-]) if (!re.test(face)) bad.push(`web/index.ts: ${what} not found`);
+]) if (!re.test(face)) bad.push(`web/panels and web/view: ${what} not found`);
 
 if (bad.length) { console.error(`FAILED: ${bad.join('; ')}`); process.exit(1); }
 console.log('COMS pages: the ring loops, a live key on a hidden page lights BACK or NEXT, the page is kept per line across a reload');

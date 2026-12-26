@@ -1020,7 +1020,7 @@ Crate [`wbs-microcom`](https://github.com/WardBeckSystems/Microcom-Simulator/tre
 | `const DESTINATIONS` | [web/coms.ts](web/coms.ts) | The destinations of the matrix (the columns): the talk buses, each panel, PARTY, the eight IFBs, the faders' `AUX` 1-4 and ZONE 1-16. |
 | `const RECEIVER_SLOTS` | [web/coms.ts](web/coms.ts) | Each receiver slot, in the Tap's order. |
 | `const coms` | [web/coms.ts](web/coms.ts) | The one client of the COMS engine. |
-| `screen(left, top, right, bottom, cells, title, width, ink, rows)` | [web/index.ts](web/index.ts) | Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. |
+| `screen(left, top, right, bottom, cells, title, width, ink, rows)` | [web/panels/panel-parts.ts](web/panels/panel-parts.ts) | Gives a dot-matrix window: `cells` names side by side (one per column), or one line of text. |
 | `class ComsView` | [web/index.ts](web/index.ts) | The view of the COMS bucket (or of the IFBs): it draws the modules, follows the Tap, and sends the user's changes. |
 | `const keyTarget` | [web/keys.ts](web/keys.ts) | Gives what cell `cell` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. |
 | `const setKeyTarget` | [web/keys.ts](web/keys.ts) | Assigns cell `cell` of `panel` to `target`; '' gives it back its default. |
@@ -1177,7 +1177,9 @@ contract).
 | `rust/src/store.rs` | The settings in `coms.json`, and the load of an old layout |
 | `rust/src/plugin.rs` | The plugin for the Tap host: the route, the signal path and the parameters |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
-| `web/index.ts` | The face: the modules of the bucket, their clicks and their lamps |
+| `web/index.ts` | The view: what it listens to |
+| `web/panels/` | The face: one file for each panel of the bucket |
+| `web/view/` | The view in layers: the draw of the rack, the lamps, the lists, the keys and knobs, the API (Application Programming Interface) card |
 | `web/coms.ts` | The face's state: the poll of `GET /api/coms` and the `POST`s |
 | `web/names.ts` | The names on the faces: the user's names, the zone names, the matrix groups |
 | `web/api-types.ts` | GENERATED types of the reply and the body; do not edit |

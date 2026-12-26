@@ -11,7 +11,7 @@
  * Kept in localStorage `xtm.coms.keys` (shared through the STATEBASE of the TAP, like the names): { "LINE3": { "4":
  * "TB1" } }. A cell that is not in it has its default.
  *
- * Used by: web/index.ts (lineModulePanel, widePanel, the screens, assign()).
+ * Used by: web/panels/ (the line and wide panels, the screens) and web/view/dialogs.ts (assign()).
  */
 
 /** The localStorage key. Why: the STATEBASE shares it (Statebase.WBSps.ca/web/statebase.ts SHARED). */
