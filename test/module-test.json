@@ -3,7 +3,7 @@
     {"view": "coms", "minModules": 10, "models": ["M451", "M7887", "M712M"]},
     {"view": "ifb", "minModules": 8, "models": ["M7889"]}
   ],
-  "rust": {"crates": ["wbs-coms"]},
+  "rust": {"crates": ["wbs-coms", "wbs-microcom"]},
   "checks": ["node COMS.WBSps.ca/test/check-pages.mjs"],
   "api": [
     {"path": "/api/coms", "keys": ["sources", "dests", "xp", "ifb", "op_talk"]},
