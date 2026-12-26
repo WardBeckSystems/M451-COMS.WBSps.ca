@@ -12,7 +12,7 @@ in Companion ([M451-COMS#7](https://github.com/WardBeckSystems/M451-COMS.WBSps.c
 - Companion on another computer: the Tap must be installed with the Full node profile (`--profile full`). In the other
   profiles port 9000 answers only on the Tap's own computer.
 - In the XTM: DISCOVERY, EMBER+ NODE, **CONTROL** is lit. With it off, a press is refused.
-- If the Tap has `WBS_CONTROL_PEERS` set, the Companion computer is in the list.
+- Companion on another computer: its address is in `WBS_CONTROL_PEERS` on the Tap. Without it a press is refused.
 
 ## Set up the connection
 
