@@ -15,7 +15,7 @@
 import { ShownTimer, isShown } from '../../src/modules/visible-loop';
 import { tapBase } from '../../src/core/tap-base';
 import { dotNameSvg } from '../../src/views/xtm/lib/dot-name';
-import { escapeHtml } from './names';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** One receiver as GET /api/anc/panels gives it. */
 interface Short { addr: string; src: string; src_name: string; group: string; port: number; kind: string; from: string; text: string; error: string; live: boolean }
@@ -90,7 +90,7 @@ export function openAnc(screen: HTMLElement, name: string): void {
   overlay.className = 'coms-anc-over';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-label', `${name}: messages`);
-  overlay.innerHTML = `<header><strong>${escapeHtml(name)}</strong><label>GROUP <select class="coms-anc-src" aria-label="The ANC stream that this panel receives"></select></label><button type="button" class="wbs-key" data-anc-back>BACK</button></header>
+  overlay.innerHTML = `<header><strong>${escapeMarkup(name)}</strong><label>GROUP <select class="coms-anc-src" aria-label="The ANC stream that this panel receives"></select></label><button type="button" class="wbs-key" data-anc-back>BACK</button></header>
     <div class="coms-anc-people" role="group" aria-label="Reply to"></div>
     <ol class="coms-anc-log" aria-live="polite"></ol>
     <form><input type="text" maxlength="200" autocomplete="off" placeholder="REPLY" aria-label="Reply"><button type="submit" class="wbs-key">SEND</button></form>
@@ -115,7 +115,7 @@ export function openAnc(screen: HTMLElement, name: string): void {
     const peopleKey = JSON.stringify([people, to]);
     if (peopleKey !== faces) {
       faces = peopleKey;
-      const key = (value: string, label: string) => `<button type="button" class="wbs-key${value === to ? ' active' : ''}" aria-pressed="${value === to}" data-anc-to="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
+      const key = (value: string, label: string) => `<button type="button" class="wbs-key${value === to ? ' active' : ''}" aria-pressed="${value === to}" data-anc-to="${escapeMarkup(value)}">${escapeMarkup(label)}</button>`;
       who.innerHTML = key('', 'THE GROUP') + people.map((person) => key(person.name, person.name)).join('');
     }
     const sourcesKey = JSON.stringify([reply.sources, reply.addr, reply.src]);
@@ -124,14 +124,14 @@ export function openAnc(screen: HTMLElement, name: string): void {
       const options: [string, string][] = [['', 'NONE'], ['@own', 'THIS TAP'], ...reply.sources.map((entry): [string, string] => [entry.key, entry.name])];
       const current = reply.src || reply.addr;
       if (!options.some(([value]) => value === current)) options.push([current, reply.src_name || current]);
-      sourceList.innerHTML = options.map(([value, label]) => `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+      sourceList.innerHTML = options.map(([value, label]) => `<option value="${escapeMarkup(value)}"${value === current ? ' selected' : ''}>${escapeMarkup(label)}</option>`).join('');
     }
     const historyKey = JSON.stringify(reply.lines.length ? reply.lines : [reply.kind, reply.text]);
     if (historyKey !== drawn) {
       const end = log.scrollTop + log.clientHeight >= log.scrollHeight - 30 || !drawn;
       drawn = historyKey;
-      log.innerHTML = reply.lines.map((line) => `<li${line.sender === reply.sender ? ' class="mine"' : ''}><time>${new Date(line.at * 1000).toLocaleTimeString([], { hour12: false })}</time><b>${escapeHtml(line.name || '?')}</b><span>${escapeHtml(line.text)}</span></li>`).join('')
-        || `<li><span>${reply.text ? escapeHtml(reply.text) : 'No messages yet.'}</span></li>`;
+      log.innerHTML = reply.lines.map((line) => `<li${line.sender === reply.sender ? ' class="mine"' : ''}><time>${new Date(line.at * 1000).toLocaleTimeString([], { hour12: false })}</time><b>${escapeMarkup(line.name || '?')}</b><span>${escapeMarkup(line.text)}</span></li>`).join('')
+        || `<li><span>${reply.text ? escapeMarkup(reply.text) : 'No messages yet.'}</span></li>`;
       if (end) log.scrollTop = log.scrollHeight;
     }
     errorLine.textContent = reply.error;

@@ -9,9 +9,6 @@
 
 import { DESTINATIONS, KINDS, LINES, SOURCES, type Kind } from './coms';
 
-/** Escapes a value for HTML (HyperText Markup Language). Why: names that a user types go into the markup. */
-export const escapeHtml = (value: unknown): string =>
-  String(value ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 /** The buses: the four talk buses and the party bus. Why: the IFB (Interruptible Foldback) and TEST VU (Volume Unit) lists group them. */
 export const BUSES = ['TB1', 'TB2', 'TB3', 'TB4', 'PARTY'];
 /**

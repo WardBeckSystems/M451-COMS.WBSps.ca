@@ -26,6 +26,7 @@ import { keyOf } from '../Microcom-Simulator/src/mc3/webkeys';
 import { openEngineSocket } from '../Microcom-Simulator/src/local/socket';
 import { VENUES, masterControl } from '../Microcom-Simulator/src/local/venues';
 import { tapHasEngine, TapSocket } from './mc3-socket';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /**
  * Where the matrix engine runs: in the Tap or in this browser. Why: it is asked once, when the screen first shows;
@@ -229,10 +230,9 @@ export function venuePickerHtml(): string {
   if (masterControl() === null) return '';
   const current = masterControlVenue();
   const racks: [string, string][] = [['sports', 'SPORTS'], ['places', 'PLACES'], ['venue', 'VENUES']];
-  const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
   return `<select class="mc3-venue" data-mc3-venue aria-label="MASTER CONTROL controls" title="MASTER CONTROL: the venue its panel's keys reach">${
     racks.map(([rack, label]) => `<optgroup label="${label}">${VENUES.map((venue, index) => (venue.rack === rack
-      ? `<option value="${index}"${index === current ? ' selected' : ''}>${escapeHtml(venue.name)}</option>` : '')).join('')}</optgroup>`).join('')}</select>`;
+      ? `<option value="${index}"${index === current ? ' selected' : ''}>${escapeMarkup(venue.name)}</option>` : '')).join('')}</optgroup>`).join('')}</select>`;
 }
 
 /**

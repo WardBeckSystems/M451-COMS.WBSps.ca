@@ -81,12 +81,13 @@ import { PANEL, popOutPanel, panelOut, onPanels, panelUrl } from '../../src/app/
 import { M462B, M466, makeCompressorMeterFace, M467, inRowHeight } from '../../src/modules/insert-faces';
 import type { InsertFace } from '../../src/modules/insert-rack';
 import { knobDragT, wheelT } from '../../src/modules/knob-drag';
-import { BUSES, decibelsText, DESTINATION_GROUPS, escapeHtml, GROUP_START, kindOf, names, nice, ROUTER_NAME, routerNo, setName, SOURCE_GROUPS, whatIs, zonesNow } from './names';
+import { BUSES, decibelsText, DESTINATION_GROUPS, GROUP_START, kindOf, names, nice, ROUTER_NAME, routerNo, setName, SOURCE_GROUPS, whatIs, zonesNow } from './names';
 import { hiddenLive, keyPage, keyTarget, keyTargets, pageStep, PER_PAGE, setKeyPage, setKeyTarget } from './keys';
 import { ancPanels, ancScreen, openAnc } from './anc-screen';
 import { ancLog, ancLogHtml } from './anc-log';
 import { onState } from '../../src/state/statebase';
 import { setTest, testChoices, testDbfs, testName, testOn } from './test-points';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /* The keys (user, 2026-12-04: "in the coms I would like buttons like this … like swooped pyramids … one per talk
  * down … so each M494 has 8 like each module … and has a little screen that displays the input … same as xtm but
@@ -159,7 +160,7 @@ export function screen(left: number, top: number, right: number, bottom: number,
   // the ink of the cell under character i (a cell is `chars` letters and a space)
   const inkAt = (characterIndex: number): [string, string] => inkDots(Array.isArray(ink) ? ink[Math.min(ink.length - 1, Math.floor(characterIndex / (chars + 1)))] ?? 'red' : ink);
   const dots = lines.map((line, row) => spreadLine(line, viewBoxWidth, 1 + row * 10.5, inkAt)).join('');
-  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(left, top, right, bottom)}" title="${escapeHtml(title || cells.join(' · '))}"><svg viewBox="0 0 ${viewBoxWidth} ${viewBoxHeight}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
+  return `<div class="coms-screen${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(left, top, right, bottom)}" title="${escapeMarkup(title || cells.join(' · '))}"><svg viewBox="0 0 ${viewBoxWidth} ${viewBoxHeight}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
  * Gives a yellow (or red) window of one line, up to `per` characters, its letters two rows tall: the turret's name
@@ -173,7 +174,7 @@ function screenTall(left: number, top: number, right: number, bottom: number, te
   const viewBoxHeight = 19.5, pitch = 12.4, viewBoxWidth = shown.length * pitch + 1.6; // dots 2 apart both ways: letters not squeezed
   const on = ink === 'yellow' ? DOT_MATRIX_YELLOW : '#ff3b2f', off = ink === 'yellow' ? '#2a2304' : '#1b1a1a';
   const dots = [...shown].map((character, characterIndex) => renderDotMatrix(character, 2 + characterIndex * pitch, 1, 2, on, off, DOT_MATRIX_TALL, DOT_MATRIX_RADIUS)).join('');
-  return `<div class="coms-screen coms-full${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(left, top, right, bottom)}" title="${escapeHtml(title)}"><svg viewBox="0 0 ${viewBoxWidth.toFixed(1)} ${viewBoxHeight}" aria-hidden="true">${dots}</svg></div>`;
+  return `<div class="coms-screen coms-full${ink === 'yellow' ? ' coms-yellow' : ''}" style="${box(left, top, right, bottom)}" title="${escapeMarkup(title)}"><svg viewBox="0 0 ${viewBoxWidth.toFixed(1)} ${viewBoxHeight}" aria-hidden="true">${dots}</svg></div>`;
 }
 /**
  * The labels and tape of the strips, by strip cell, kept in this browser (src/modules/masking-tape.ts). Why: the
@@ -352,7 +353,7 @@ const assignHits = (kind: Kind, panelNumber: number, bank: number, left: number,
   return [0, 1, 2].map((place) => {
     const cellIndex = bank * 3 + place;
     const how = paged ? 'tap: the next 3 keys · hold or right click: assign this key' : 'click: assign this key';
-    return `<div class="coms-pick coms-assign" data-coms-assign="${kind}${panelNumber}:${cellIndex}"${paged ? ` data-coms-page="${kind}${panelNumber}"` : ''} role="button" tabindex="0" aria-haspopup="listbox" style="${box(left + cellWidth * place, top, left + cellWidth * (place + 1), bottom)}" title="${escapeHtml(`KEY ${cellIndex + 1}: ${cellWhat(kind, panelNumber, cellIndex)} (${how})`)}"></div>`;
+    return `<div class="coms-pick coms-assign" data-coms-assign="${kind}${panelNumber}:${cellIndex}"${paged ? ` data-coms-page="${kind}${panelNumber}"` : ''} role="button" tabindex="0" aria-haspopup="listbox" style="${box(left + cellWidth * place, top, left + cellWidth * (place + 1), bottom)}" title="${escapeMarkup(`KEY ${cellIndex + 1}: ${cellWhat(kind, panelNumber, cellIndex)} (${how})`)}"></div>`;
   }).join('');
 };
 /**
@@ -514,7 +515,7 @@ const TALLY_PANEL: Panel = {
 const tallyExtra = (turretNumber: number) =>
   // its masking tape, fed by the turret (~ = inherited; user, 2026-12-12: "~Turret feeds this")
   numbers(3.2, 24, 37.4, 9.5, [fed(turretNumber, 1)], `M755.${turretNumber}`, fedColour(turretNumber, 1))
-  + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${escapeHtml(`TALLY: announcer ${turretNumber}'s mic (red on or on program over NDI, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
+  + `<div class="coms-tally" data-ir-lamp="mic" style="${box(4.3, 118, 36.3, 54)}" title="${escapeMarkup(`TALLY: announcer ${turretNumber}'s mic (red on or on program over NDI, yellow talkback, green off)`)}"><i class="coms-tally-tb" data-ir-lamp="tb"></i></div>`;
 /** The shortest flick without a Tap, in milliseconds: three blinks. Why: a short press still shows. With a Tap, the Tap keeps it. */
 const FLICK_SHORTEST_MILLISECONDS = 900;
 /**
@@ -587,7 +588,7 @@ const cueScreen = (kind: Kind, panelNumber: number, left: number, top: number, r
  */
 const receiverHit = (kind: Kind, panelNumber: number, left: number, top: number, right: number, bottom: number) => {
   const received = coms.state.rx[receiverSlot(kind, panelNumber)];
-  return `<div class="coms-pick coms-rx-hit" data-coms-pick="${receiverSlot(kind, panelNumber)}" role="button" tabindex="0" style="${box(left, top, right, bottom)}" title="${escapeHtml(`RX: ${KIND_WORD[kind]} ${panelNumber} receives ${received?.flow ? (received.label || received.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
+  return `<div class="coms-pick coms-rx-hit" data-coms-pick="${receiverSlot(kind, panelNumber)}" role="button" tabindex="0" style="${box(left, top, right, bottom)}" title="${escapeMarkup(`RX: ${KIND_WORD[kind]} ${panelNumber} receives ${received?.flow ? (received.label || received.flow) : 'nothing'} (click: choose its input)`)}"></div>`;
 };
 /**
  * Gives each panel of its kind but this one, as crosspoint names. Why: the keys of a panel reach the others of its
@@ -724,7 +725,7 @@ const keyExpansionKeysExtra = (lineNumber: number, keyModule: number, superPanel
       const cellIndex = superCell(keyModule, group, place), centre = SUPER_COLUMNS[place % 2]!, screenTop = SUPER_ROWS[Math.floor(place / 2)]!;
       return screen(centre - SUPER_SCREEN_HALF_WIDTH, screenTop, centre + SUPER_SCREEN_HALF_WIDTH, screenTop - SUPER_SCREEN_HEIGHT, [superLabel(lineNumber, cellIndex).slice(0, 8)], '', 4, talkInk('LINE', lineNumber, [cellIndex]), superLabel(lineNumber, cellIndex).length > 4 ? 2 : 1)
         .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign coms-sp${place % 2 ? ' coms-sp-r' : ''}" data-coms-assign="LINE${lineNumber}:${cellIndex}" role="button" tabindex="0" aria-haspopup="listbox"`)
-        .replace(/title="[^"]*"/, `title="${escapeHtml(`KEY ${cellIndex + 1}: ${superLabel(lineNumber, cellIndex)} (click: assign this key)`)}"`)
+        .replace(/title="[^"]*"/, `title="${escapeMarkup(`KEY ${cellIndex + 1}: ${superLabel(lineNumber, cellIndex)} (click: assign this key)`)}"`)
         + numbers(centre - 9.2, screenTop - SUPER_TAPE_TOP, centre + 9.2, screenTop - SUPER_TAPE_BOTTOM, [''], `${superTapePrefix(superPanel)}${cellIndex}`);
     }).join('');
 };
@@ -1072,8 +1073,8 @@ export class ComsView {
   private pick(slot: ReceiverSlot, name: string): string {
     const current = coms.state.rx[slot]?.flow ?? '', currentLabel = coms.state.rx[slot]?.label ?? '';
     const { attribute: attributes, options: optionsHtml } = flowOptions('coms', (flow) => flow.id.startsWith('wbs-coms-'), current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` });
-    const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeHtml(current)}" selected>${escapeHtml(currentLabel || current)}</option>` : '';
-    return `<select class="ir-rx-pick"${attributes} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${escapeHtml(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${optionsHtml}</select>`;
+    const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeMarkup(current)}" selected>${escapeMarkup(currentLabel || current)}</option>` : '';
+    return `<select class="ir-rx-pick"${attributes} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${escapeMarkup(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${optionsHtml}</select>`;
   }
 
   /**
@@ -1087,9 +1088,9 @@ export class ComsView {
     const dim = coms.online ? '' : ' ir-idle';
     // in the Monitoring rack an IFB is a module like the M475As beside it: its program receiver on its face, at the top
     if (this.options.part === 'ifb') {
-      return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${moduleId}" aria-label="${escapeHtml(label)}" title="${escapeHtml(`${model} ${label}`)}">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeHtml(model)}</span></div>
-        <div class="wbs-mod-does">${escapeHtml(does)}</div>
+      return `<section class="wbs-mod ir-mod coms-mod coms-ifb" data-coms="${moduleId}" aria-label="${escapeMarkup(label)}" title="${escapeMarkup(`${model} ${label}`)}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeMarkup(model)}</span></div>
+        <div class="wbs-mod-does">${escapeMarkup(does)}</div>
         <div class="wbs-mod-grp ir-rx coms-rx">${hat}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>
       </section>`;
@@ -1098,12 +1099,12 @@ export class ComsView {
     // no receivers (the TEST VUs): no drawer, no screw to open one
     return `<div class="ir-slot coms-slot${hat ? receiverSlotOpen(`coms.${moduleId}`) : ''}" data-rack-units="${units}">${hat ? `
       <div class="wbs-mod-grp ir-rx coms-rx" data-title="RECEIVERS">${hat}${(model === 'M7887' || model === 'M7886') && !PANEL ? `
-        <button type="button" class="coms-popout" data-coms-popout="${moduleId}" title="${escapeHtml(`${moduleId} alone in its own window, at its own address (…/${moduleId})`)}">POP OUT</button>` : ''}</div>${receiverScrew(`coms.${moduleId}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
-      <section class="wbs-mod ir-mod coms-mod" data-coms="${moduleId}" aria-label="${escapeHtml(label)}" title="${escapeHtml(does)}">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeHtml(model)}</span></div>
-        <div class="wbs-mod-does">${escapeHtml(does)}</div>
+        <button type="button" class="coms-popout" data-coms-popout="${moduleId}" title="${escapeMarkup(`${moduleId} alone in its own window, at its own address (…/${moduleId})`)}">POP OUT</button>` : ''}</div>${receiverScrew(`coms.${moduleId}`, coms.online ? `${model} receivers` : 'needs the Ward-Beck Audio Tap')}` : ''}
+      <section class="wbs-mod ir-mod coms-mod" data-coms="${moduleId}" aria-label="${escapeMarkup(label)}" title="${escapeMarkup(does)}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeMarkup(model)}</span></div>
+        <div class="wbs-mod-does">${escapeMarkup(does)}</div>
         <div class="wbs-mod-grp ir-panel-grp${dim}">${face}</div>${!PANEL && panelOut(moduleId) ? `
-        <a class="coms-moved" href="${escapeHtml(panelUrl(moduleId, coms.online))}" data-coms-popout="${moduleId}" title="${escapeHtml(`${moduleId} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${escapeHtml(panelUrl(moduleId, coms.online).replace(/^https?:\/\//, ''))}</span></a>` : ''}
+        <a class="coms-moved" href="${escapeMarkup(panelUrl(moduleId, coms.online))}" data-coms-popout="${moduleId}" title="${escapeMarkup(`${moduleId} is out in its own window: bring it forward`)}"><b>MOVED</b><span>${escapeMarkup(panelUrl(moduleId, coms.online).replace(/^https?:\/\//, ''))}</span></a>` : ''}
       </section></div>`;
   }
 
@@ -1316,7 +1317,7 @@ export class ComsView {
         ...Object.fromEntries(keyTargets(endpoint).filter((target) => target !== 'ALL').flatMap((target) => [[`to_${target}`, coms.crosspoint(endpoint, target).on], [`from_${target}`, coms.crosspoint(target, endpoint).on]])),
       };
       // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the `RX` lamp
-      const out = this.slot(wide ? '' : this.pick(`line${lineNumber}` as ReceiverSlot, `LINE ${lineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeHtml(state.flows[endpoint] ?? '')}">${escapeHtml(state.flows[endpoint] ?? '')}</div>`,
+      const out = this.slot(wide ? '' : this.pick(`line${lineNumber}` as ReceiverSlot, `LINE ${lineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeMarkup(state.flows[endpoint] ?? '')}">${escapeMarkup(state.flows[endpoint] ?? '')}</div>`,
         `M494.${lineNumber}`, wide ? 'M7880' : 'M7887', wide ? `Panel ${lineNumber}` : `Coms Line ${lineNumber}`,
         onPanel(intercomKeys(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${lineNumber}` }, (wide ? widePanel(lineNumber) : lineModulePanel(lineNumber)), {
           ...keyStates, ...(wide ? {} : pageLamps(lineNumber, keyStates)),
@@ -1341,7 +1342,7 @@ export class ComsView {
         onPanel(intercomKeys(panelHtml({ id: `M7888.${superLineNumber}.${keyModule + 1}` }, keyExpansionKeys(superLineNumber, keyModule, superPanel), { ...superKeyStates, ...superLamps(superLineNumber, keyModule, superKeyStates, superPanel) }),
           (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), keyExpansionKeysExtra(superLineNumber, keyModule, superPanel))));
       // the M451 at the left of its keys, with the user's line on its face (user, 2026-12-16), and the log at the right
-      const talkbackStrip = this.slot(this.pick(`line${superLineNumber}` as ReceiverSlot, `LINE ${superLineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeHtml(state.flows[superEndpoint] ?? '')}">${escapeHtml(state.flows[superEndpoint] ?? '')}</div>` + this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'),
+      const talkbackStrip = this.slot(this.pick(`line${superLineNumber}` as ReceiverSlot, `LINE ${superLineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeMarkup(state.flows[superEndpoint] ?? '')}">${escapeMarkup(state.flows[superEndpoint] ?? '')}</div>` + this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'),
         superPanel ? `M451.${superPanel + 1}` : 'M451', 'M451', `Talkback · Line ${superLineNumber}`,
         joinPanels(talkSide, onPanel(intercomKeys(panelHtml({ id: `M7888.${superLineNumber}` }, talkbackLine(superLineNumber), superKeyStates)), talkbackLineExtra(superLineNumber, superPanel)), `M7888.${superLineNumber}`));
       const log = this.slot('', superPanel ? `ADR40.${superPanel + 1}` : 'ADR40', 'M5040R', 'Intercom ANC Receiver', onPanel(panelHtml({ id: 'ADR40' }, ANC_LOG_PANEL, {}), ancLogExtra()));
@@ -1355,12 +1356,12 @@ export class ComsView {
     // PANELS (user, 2026-12-08: "each of these panels should be on the rack to start", "then a pop out button on the
     // panel"): every M7880 racked, on tabs of their own (the footer's PANELS lists them), each with its POP OUT key
     const panels = PANEL ? [] : LINES.map((lineNumber) => {
-      const out = lineFace(lineNumber, true).replace(/<\/section><\/div>$/, `<button type="button" class="coms-popout coms-popout-face" data-coms-popout="M494.${lineNumber}" title="${escapeHtml(`M7880 · PANEL ${lineNumber} alone in its own window, at its own address (…/M494.${lineNumber})`)}">POP OUT</button></section></div>`);
+      const out = lineFace(lineNumber, true).replace(/<\/section><\/div>$/, `<button type="button" class="coms-popout coms-popout-face" data-coms-popout="M494.${lineNumber}" title="${escapeMarkup(`M7880 · PANEL ${lineNumber} alone in its own window, at its own address (…/M494.${lineNumber})`)}">POP OUT</button></section></div>`);
       return lineNumber === 1 ? out.replace('data-rack-units="5"', 'data-rack-units="5" data-rack-break="page"') : out;
     });
     const ifbs = IFBS.map((ifbNumber) => {
       const ifb = state.ifb[ifbNumber - 1];
-      return this.slot(this.pick(`ifb${ifbNumber}` as ReceiverSlot, `IFB ${ifbNumber} PROGRAM`) + this.pick(`ret${ifbNumber}` as ReceiverSlot, `IFB ${ifbNumber} RETURN`) + `<div class="ir-tx" title="transmits ${escapeHtml(ifb?.flow ?? '')}">${escapeHtml(ifb?.flow ?? '')}</div>`,
+      return this.slot(this.pick(`ifb${ifbNumber}` as ReceiverSlot, `IFB ${ifbNumber} PROGRAM`) + this.pick(`ret${ifbNumber}` as ReceiverSlot, `IFB ${ifbNumber} RETURN`) + `<div class="ir-tx" title="transmits ${escapeMarkup(ifb?.flow ?? '')}">${escapeMarkup(ifb?.flow ?? '')}</div>`,
         `IFB${ifbNumber}`, 'M7889', `Headphone IFB ${ifbNumber}`,
         onPanel(panelHtml({ id: `IFB${ifbNumber}` }, IFB_PANEL, { depth_db: ifb?.depth_db ?? -24 }), ifbOrder(ifbNumber)), 1, `IFB ${ifbNumber} Headphone Interrupt`);
     });
@@ -1368,20 +1369,20 @@ export class ComsView {
     // user, 2026-12-04: "a matrix that matches and includes the router"), the send level under a made one.
     // Every panel its own row and column (user, 2026-12-09: "the intercom matrix should be much larger"): 32 × 41, two
     // modules five wide (a whole rack), the rows split over them, each with every column, the columns grouped
-    const groups = DESTINATION_GROUPS.map(([group, destinations]) => `<th scope="colgroup" colspan="${destinations.length}" aria-label="${group}" class="coms-grp" title="${escapeHtml(group)}">${destinations.length > 1 ? group : ''}</th>`).join('');
-    const head = DESTINATIONS.map((destination) => `<th scope="col" data-dst-head="${destination}"${GROUP_START.has(destination) ? ' class="coms-g0"' : ''} title="${escapeHtml(nice(destination) + whatIs(destination))}"><span>${escapeHtml(nice(destination))}</span><i class="coms-bar" data-dst-bar="${destination}"></i></th>`).join('');
-    const row = (source: string) => `<tr class="${source in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${source}" title="${escapeHtml(source in ROUTER_NAME ? `the router's ${routerNo(source)} (${state.router?.[source] ?? ''})` : nice(source) + whatIs(source))}"><span>${source in ROUTER_NAME ? `<b>${routerNo(source)}</b> ${ROUTER_NAME[source]}` : escapeHtml(nice(source))}</span><i class="coms-bar" data-src-bar="${source}"></i></th>${DESTINATIONS.map((destination) => {
+    const groups = DESTINATION_GROUPS.map(([group, destinations]) => `<th scope="colgroup" colspan="${destinations.length}" aria-label="${group}" class="coms-grp" title="${escapeMarkup(group)}">${destinations.length > 1 ? group : ''}</th>`).join('');
+    const head = DESTINATIONS.map((destination) => `<th scope="col" data-dst-head="${destination}"${GROUP_START.has(destination) ? ' class="coms-g0"' : ''} title="${escapeMarkup(nice(destination) + whatIs(destination))}"><span>${escapeMarkup(nice(destination))}</span><i class="coms-bar" data-dst-bar="${destination}"></i></th>`).join('');
+    const row = (source: string) => `<tr class="${source in ROUTER_NAME ? 'coms-router' : ''}"><th scope="row" data-src-head="${source}" title="${escapeMarkup(source in ROUTER_NAME ? `the router's ${routerNo(source)} (${state.router?.[source] ?? ''})` : nice(source) + whatIs(source))}"><span>${source in ROUTER_NAME ? `<b>${routerNo(source)}</b> ${ROUTER_NAME[source]}` : escapeMarkup(nice(source))}</span><i class="coms-bar" data-src-bar="${source}"></i></th>${DESTINATIONS.map((destination) => {
       const groupStart = GROUP_START.has(destination) ? ' coms-g0' : '';
       if (source === destination) return `<td class="wr-td-crosspoint coms-xp-none${groupStart}"></td>`;
       const crosspoint = coms.crosspoint(source, destination);
       const name = (endpoint: string) => ROUTER_NAME[endpoint] ?? nice(endpoint);
-      return `<td class="wr-td-crosspoint${groupStart}"><button type="button" class="wr-matrix-btn coms-xp${crosspoint.on ? ' connected' : ''}" data-xp data-src="${source}" data-dst="${destination}" aria-pressed="${crosspoint.on}" aria-label="${escapeHtml(`${name(source)} to ${nice(destination)}`)}" title="${escapeHtml(`${name(source)} → ${nice(destination)}${whatIs(destination)} · ${decibelsText(crosspoint.db)} dB`)}" data-db="${crosspoint.on && crosspoint.db ? decibelsText(crosspoint.db) : ''}"><span class="wr-matrix-led"></span></button></td>`;
+      return `<td class="wr-td-crosspoint${groupStart}"><button type="button" class="wr-matrix-btn coms-xp${crosspoint.on ? ' connected' : ''}" data-xp data-src="${source}" data-dst="${destination}" aria-pressed="${crosspoint.on}" aria-label="${escapeMarkup(`${name(source)} to ${nice(destination)}`)}" title="${escapeMarkup(`${name(source)} → ${nice(destination)}${whatIs(destination)} · ${decibelsText(crosspoint.db)} dB`)}" data-db="${crosspoint.on && crosspoint.db ? decibelsText(crosspoint.db) : ''}"><span class="wr-matrix-led"></span></button></td>`;
     }).join('')}</tr>`;
     const section = (title: string) => `<tr class="coms-sect"><th colspan="${DESTINATIONS.length + 1}">${title}</th></tr>`;
     const rowsOf = (part: (typeof SOURCE_GROUPS)[number][]) => part.map(([title, sources]) => (title ? section(title) : '') + sources.map(row).join('')).join('');
     const table = (part: (typeof SOURCE_GROUPS)[number][], what: string) =>
-      `<table class="coms-matrix" aria-label="${escapeHtml(`INTERCOM crosspoints, ${what}: sources down, destinations across`)}"><thead><tr class="coms-grps"><th></th>${groups}</tr><tr><th></th>${head}</tr></thead><tbody>${rowsOf(part)}</tbody></table>`;
-    const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeHtml(state.error)}">${escapeHtml(state.error)}</div>`,
+      `<table class="coms-matrix" aria-label="${escapeMarkup(`INTERCOM crosspoints, ${what}: sources down, destinations across`)}"><thead><tr class="coms-grps"><th></th>${groups}</tr><tr><th></th>${head}</tr></thead><tbody>${rowsOf(part)}</tbody></table>`;
+    const matrix = this.slot(this.pick('program', 'PROGRAM (CUE)') + `<div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeMarkup(state.error)}">${escapeMarkup(state.error)}</div>`,
       'MATRIX', 'M712M', 'Talk Matrix · Lines · Panels', table(SOURCE_GROUPS.slice(0, 3), 'the M451, the program, the lines and the panels'), 5, 'MATRIX Talk Crosspoints · Lines · Panels');
     // the second half: the turrets and the router; the way back to the panels on it (user, 2026-12-06: "panels button
     // should be on this panel on the right")
@@ -1392,10 +1393,10 @@ export class ComsView {
     // the last panel of the lines jumps to the MATRIX on the next tab, and the MATRIX has one back (user, 2026-12-05:
     // "the last panel on the intercom should be a jump to the matrix and the matrix needs a jump back to the panels")
     const jump = (to: number, model: string, does: string, key: string) => `<div class="ir-slot coms-slot coms-jump" data-rack-units="1">
-      <section class="wbs-mod ir-mod coms-mod" aria-label="${escapeHtml(`${model} ${does}`)}" title="${escapeHtml(does)}">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeHtml(model)}</span></div>
-        <div class="wbs-mod-does">${escapeHtml(does)}</div>
-        <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${escapeHtml(does)}">${key}</button></div>
+      <section class="wbs-mod ir-mod coms-mod" aria-label="${escapeMarkup(`${model} ${does}`)}" title="${escapeMarkup(does)}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${escapeMarkup(model)}</span></div>
+        <div class="wbs-mod-does">${escapeMarkup(does)}</div>
+        <div class="wbs-mod-grp ir-panel-grp"><button type="button" class="wbs-key coms-jump-key" data-coms-jump="${to}" title="${escapeMarkup(does)}">${key}</button></div>
       </section></div>`;
     const tests = [0, 1].map((testModule) => this.slot('', `TVU${testModule + 1}`, 'M405F', 'Test Meters', onPanel(panelHtml({ id: `TVU${testModule + 1}` }, testPanel(testModule), {}), testExtra(testModule)), 1, 'VU Test Meters'));
     // MICROCOM III: the assignment software's screen, four modules wide (an 80 × 25 screen is 1.6 : 1)
@@ -1410,7 +1411,7 @@ export class ComsView {
     const stations = LINES.map((turretNumber) => {
       const turret = state.stn[turretNumber - 1]!;
       faceWidth = TURRET_WIDTH;
-      const out = this.slot(PANEL ? '' : this.pick(`stn${turretNumber}` as ReceiverSlot, `ANNOUNCER ${turretNumber} MIC`) + `<div class="ir-tx" title="hears ${escapeHtml(turret.flow)}">${escapeHtml(turret.flow)}</div>`,
+      const out = this.slot(PANEL ? '' : this.pick(`stn${turretNumber}` as ReceiverSlot, `ANNOUNCER ${turretNumber} MIC`) + `<div class="ir-tx" title="hears ${escapeMarkup(turret.flow)}">${escapeMarkup(turret.flow)}</div>`,
         `M7886.${turretNumber}`, 'M7886', `Announcer ${turretNumber}`,
         onPanel(intercomKeys(panelHtml({ id: `M7886.${turretNumber}` }, TURRET_PANEL, {
           mic_on: turret.mic, mic_off: !turret.mic, talkback: turret.talkback, spk_db: turret.spk_db, hs_l_db: turret.hs_l_db, hs_r_db: turret.hs_r_db, dim_db: turret.dim_db ?? -20,
