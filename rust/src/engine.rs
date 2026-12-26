@@ -7,7 +7,7 @@
 
 use crate::chain::wire_chains;
 use crate::endpoint::{receive_flow, start_local};
-use crate::inputs::{sound_card_inputs, SoundCard, ReceiverInput};
+use crate::inputs::ReceiverInput;
 use crate::store::restore;
 use crate::turret::turret_into;
 use crate::{cue_slot, flow_id, linear_gain, own_flow, panel, state, Coms, DESTINATIONS, IFBS, IFB_BUSES, IFB_HOLD_SECONDS, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RECEIVER_SLOTS, SLATE_DBFS, SLATE_HERTZ, SOURCES};
@@ -131,65 +131,79 @@ fn worker() {
                 input.restart();
             }
         }
-        // Open the receivers again when they change, and each second.
-        {
+        // Open the receivers again when they change, and each second. The state lock is held only to take the wanted
+        // receivers and to give back the labels and errors: to open one reads files and may wait, and the GET reply and
+        // the endpoints must not wait behind it (WBSps.ca-Site-building-tools#42).
+        let wanted = {
             let mut coms = lock(state());
-            if coms.dirty || tries.elapsed() >= Duration::from_secs(1) {
+            (coms.dirty || tries.elapsed() >= Duration::from_secs(1)).then(|| {
                 if coms.dirty {
                     pace.wake(Instant::now()); // a change by the user runs at the short pace at once
                 }
                 coms.dirty = false;
-                tries = Instant::now();
-                let mut errors = Vec::new();
-                for (place, slot) in RECEIVER_SLOTS.iter().enumerate() {
-                    // A panel's receiver is its endpoint's (endpoint.rs).
-                    if slots.iter().any(|other| other == slot) {
-                        continue;
-                    }
-                    let want = coms.receivers.get(*slot).cloned().unwrap_or_default();
-                    let input = &mut inputs[place];
-                    if input.source != want {
-                        *input = ReceiverInput { name: slot.to_string(), source: want.clone(), ..ReceiverInput::default() };
-                    }
-                    if let Some(device) = want.strip_prefix("hw:") {
-                        if input.sound_card.is_none() {
-                            match SoundCard::open(device, slot) {
-                                Ok(card) => { input.sound_card = Some(card); }
-                                Err(refusal) => errors.push(refusal),
-                            }
-                        }
-                        let label = sound_card_inputs().iter().find(|sound_card| sound_card["id"] == want.as_str()).and_then(|sound_card| sound_card["label"].as_str().map(String::from)).unwrap_or_else(|| device.to_string());
-                        coms.labels.insert(slot.to_string(), label);
-                    } else if !want.is_empty() && input.reader.is_none() {
-                        match Reader::open(&want) {
-                            Some(reader) => {
-                                if reader.rate() != RATE {
-                                    errors.push(format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()));
-                                }
-                                coms.labels.insert(slot.to_string(), reader.label());
-                                input.reader = Some(reader);
-                                input.restart();
-                            }
-                            None => errors.push(format!("{slot}: {want} not found")),
-                        }
-                    }
+                coms.receivers.clone()
+            })
+        };
+        if let Some(receivers) = wanted {
+            tries = Instant::now();
+            let mut errors = Vec::new();
+            // (slot, the source that it was opened for, label)
+            let mut labels = Vec::new();
+            for (place, slot) in RECEIVER_SLOTS.iter().enumerate() {
+                // A panel's receiver is its endpoint's (endpoint.rs).
+                if slots.iter().any(|other| other == slot) {
+                    continue;
                 }
-                coms.errors = errors;
-                // The router and endpoint returns not open yet: at most REOPENS of them a second, in turn. Why: an
-                // asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
-                // MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
-                const REOPENS: usize = 2;
-                let missing: Vec<usize> = router.iter().chain(endpoints.iter()).enumerate().filter(|(_, input)| input.reader.is_none()).map(|(index, _)| index).collect();
-                if !missing.is_empty() {
-                    let start = missing.iter().position(|&index| index >= cursor).unwrap_or(0);
-                    for slot in 0..REOPENS.min(missing.len()) {
-                        let index = missing[(start + slot) % missing.len()];
-                        cursor = index + 1;
-                        let input = if index < router.len() { &mut router[index] } else { &mut endpoints[index - router.len()] };
-                        if let Some(reader) = Reader::open(&input.source) {
+                let want = receivers.get(*slot).cloned().unwrap_or_default();
+                let input = &mut inputs[place];
+                if input.source != want {
+                    *input = ReceiverInput { name: slot.to_string(), source: want.clone(), ..ReceiverInput::default() };
+                }
+                if let Some(device) = want.strip_prefix("hw:") {
+                    // Opened by a helper thread: this thread never waits for it.
+                    input.want_sound_card(device);
+                    if !input.card_refusal.is_empty() {
+                        errors.push(input.card_refusal.clone());
+                    }
+                    labels.push((*slot, want.clone(), input.card_label.clone()));
+                } else if !want.is_empty() && input.reader.is_none() {
+                    match Reader::open(&want) {
+                        Some(reader) => {
+                            if reader.rate() != RATE {
+                                errors.push(format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()));
+                            }
+                            labels.push((*slot, want.clone(), reader.label()));
                             input.reader = Some(reader);
                             input.restart();
                         }
+                        None => errors.push(format!("{slot}: {want} not found")),
+                    }
+                }
+            }
+            {
+                let mut coms = lock(state());
+                coms.errors = errors;
+                // Only for a receiver that still wants that source: a change meanwhile removed its label.
+                for (slot, source, label) in labels {
+                    if coms.receivers.get(slot) == Some(&source) {
+                        coms.labels.insert(slot.to_string(), label);
+                    }
+                }
+            }
+            // The router and endpoint returns not open yet: at most REOPENS of them a second, in turn. Why: an
+            // asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
+            // MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
+            const REOPENS: usize = 2;
+            let missing: Vec<usize> = router.iter().chain(endpoints.iter()).enumerate().filter(|(_, input)| input.reader.is_none()).map(|(index, _)| index).collect();
+            if !missing.is_empty() {
+                let start = missing.iter().position(|&index| index >= cursor).unwrap_or(0);
+                for slot in 0..REOPENS.min(missing.len()) {
+                    let index = missing[(start + slot) % missing.len()];
+                    cursor = index + 1;
+                    let input = if index < router.len() { &mut router[index] } else { &mut endpoints[index - router.len()] };
+                    if let Some(reader) = Reader::open(&input.source) {
+                        input.reader = Some(reader);
+                        input.restart();
                     }
                 }
             }

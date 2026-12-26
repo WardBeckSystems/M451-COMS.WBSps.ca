@@ -25,7 +25,7 @@
 
 use crate::chain::{chain_module, rack_out, ChainReturn, CHAIN};
 use crate::failover::Select;
-use crate::inputs::{sound_card_inputs, SoundCard, ReceiverInput};
+use crate::inputs::ReceiverInput;
 use crate::{lock, state, Coms, LINES, RATE};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -347,16 +347,10 @@ pub fn run(kind: &str, number: u32) {
                     error.clear();
                 }
                 if let Some(device) = want.strip_prefix("hw:") {
-                    if receiver.sound_card.is_none() {
-                        match SoundCard::open(device, &slot) {
-                            Ok(head) => {
-                                receiver.sound_card = Some(head);
-                                error.clear();
-                            }
-                            Err(refusal) => error = refusal,
-                        }
-                    }
-                    label = sound_card_inputs().iter().find(|chain| chain["id"] == want.as_str()).and_then(|chain| chain["label"].as_str().map(String::from)).unwrap_or_else(|| device.to_string());
+                    // Opened by a helper thread: this thread never waits for it.
+                    receiver.want_sound_card(device);
+                    error.clone_from(&receiver.card_refusal);
+                    label.clone_from(&receiver.card_label);
                 } else if !want.is_empty() && receiver.reader.is_none() {
                     match Reader::open(&want) {
                         Some(reader) => {

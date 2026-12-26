@@ -6,6 +6,7 @@
 
 use crate::RATE;
 use serde_json::{json, Value};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wbs_rackio::{lock, Reader, MAX_BLOCK};
@@ -22,6 +23,12 @@ pub(crate) struct ReceiverInput {
     pub(crate) cursor: usize,
     /// A sound card input (`hw:<source>`): what parec captured, mono, not yet taken.
     pub(crate) sound_card: Option<SoundCard>,
+    /// The sound card that a helper thread is opening (`want_sound_card`). Why: the engine never waits for it.
+    pub(crate) opening: Option<Receiver<Opened>>,
+    /// The description of the wanted sound card, as the face shows it; its name until the helper has read it.
+    pub(crate) card_label: String,
+    /// Why the last try to open the sound card failed; empty when it did not.
+    pub(crate) card_refusal: String,
     /// The read buffers, kept from block to block. Why: no allocation on the audio thread (Ward-Beck-Audio-Tap#17).
     pub(crate) read_buffers: Vec<Vec<f32>>,
     /// Until when a jump is a resync, not a dropout: one `SETTLE` after the reader starts from the head.
@@ -99,6 +106,27 @@ impl SoundCard {
         }).map_err(|_| format!("{slot}: {source}: no thread"))?;
         Ok(SoundCard { queue, child, _link: link })
     }
+}
+
+/// What the helper thread of one sound card gives back: the card or why it did not open, and its description.
+pub(crate) type Opened = (Result<SoundCard, String>, String);
+
+/// Runs `work` on a thread of its own and gives the channel that its result comes on.
+///
+/// Why: the engine and the endpoints are real-time threads with a 5 milliseconds pass. `pactl`, parec and the loop
+/// check of a link (which asks each application, also COMS under its state lock) may all wait, so none of them runs
+/// there (WBSps.ca-Site-building-tools#42). The thread gets normal priority (the real-time request resets on fork).
+fn on_helper<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    // A thread that does not start drops the sender: the caller sees `Disconnected` and tries again.
+    std::thread::Builder::new()
+        .name("coms-discover".into())
+        .spawn(move || {
+            // Nobody listens when the receiver was changed meanwhile: the result (a card) is then dropped, which stops parec.
+            let _ = sender.send(work());
+        })
+        .ok();
+    receiver
 }
 
 /// Logs a refused capture once while the reason stays the same. Why: the engine tries again each second.
@@ -253,6 +281,47 @@ impl ReceiverInput {
         output
     }
 
+    /// Asks for the sound card `device` (a PipeWire / PulseAudio source) on this input. Never waits: a helper thread
+    /// opens it, and `poll_sound_card` takes it over. Call it again each second; after a refusal it tries again.
+    ///
+    /// Why: see `on_helper`.
+    pub(crate) fn want_sound_card(&mut self, device: &str) {
+        self.poll_sound_card();
+        if self.sound_card.is_some() || self.opening.is_some() {
+            return;
+        }
+        if self.card_label.is_empty() {
+            self.card_label = device.to_string();
+        }
+        let (device, slot) = (device.to_string(), self.name.clone());
+        self.opening = Some(on_helper(move || {
+            let card = SoundCard::open(&device, &slot);
+            let wanted = format!("hw:{device}");
+            let label = sound_card_inputs().iter().find(|sound_card| sound_card["id"] == wanted.as_str()).and_then(|sound_card| sound_card["label"].as_str().map(String::from)).unwrap_or(device);
+            (card, label)
+        }));
+    }
+
+    /// Takes over the sound card that the helper thread opened, if it is done. Never waits.
+    fn poll_sound_card(&mut self) {
+        let Some(opening) = &self.opening else { return };
+        match opening.try_recv() {
+            Ok((card, label)) => {
+                self.card_label = label;
+                match card {
+                    Ok(card) => {
+                        self.sound_card = Some(card);
+                        self.card_refusal.clear();
+                    }
+                    Err(refusal) => self.card_refusal = refusal,
+                }
+                self.opening = None;
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.opening = None,
+        }
+    }
+
     /// Takes `sample_count` samples into `output` (kept by the engine): the samples that it has, then silence. The two channels stay
     /// apart when `stereo`; else `out[0]` is mono and `out[1]` silent. A reader too far behind jumps forward (`land`),
     /// and the jump is counted as a dropout (wbs-rackio `dropouts`, thread "coms").
@@ -264,6 +333,7 @@ impl ReceiverInput {
             channel.clear();
             channel.resize(sample_count, 0.0);
         }
+        self.poll_sound_card();
         if let Some(card) = &self.sound_card {
             let mut queue = lock(&card.queue);
             let written_ahead = queue.len().min(sample_count);
@@ -329,6 +399,33 @@ mod tests {
         assert!(refusal.contains("refused"), "{refusal}");
         assert!(sound_card_hop(&format!("hw:{source}")).is_none(), "no capture link");
         drop(back);
+    }
+
+    /// The audio thread does not wait for a sound card: it reads silence while the helper thread is busy, and takes
+    /// the result at the next block after the helper is done.
+    #[test]
+    fn a_slow_sound_card_does_not_hold_the_audio_thread() {
+        let (let_it_go, held) = std::sync::mpsc::channel::<()>();
+        let mut input = ReceiverInput { name: "op".into(), ..ReceiverInput::default() };
+        input.opening = Some(on_helper(move || {
+            let _ = held.recv();
+            (Err("op: refused".to_string()), "A Microphone".to_string())
+        }));
+        let mut block = [Vec::new(), Vec::new()];
+        // Returns at once, although the helper is held.
+        input.take_into(240, false, &mut block);
+        assert!(input.opening.is_some() && input.card_refusal.is_empty());
+        assert!(block[0].len() == 240 && block[0].iter().all(|sample| *sample == 0.0));
+        let_it_go.send(()).unwrap();
+        for _ in 0..200 {
+            input.take_into(240, false, &mut block);
+            if input.opening.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!((input.card_refusal.as_str(), input.card_label.as_str()), ("op: refused", "A Microphone"));
+        assert!(input.sound_card.is_none());
     }
 
     /// A reader near the head keeps its place; one behind by more than a block + `KEEP` lands `LAND` behind the
