@@ -116,7 +116,7 @@ pub(crate) type Opened = (Result<SoundCard, String>, String);
 /// Why: the engine and the endpoints are real-time threads with a 5 milliseconds pass. `pactl`, parec and the loop
 /// check of a link (which asks each application, also COMS under its state lock) may all wait, so none of them runs
 /// there (WBSps.ca-Site-building-tools#42). The thread gets normal priority (the real-time request resets on fork).
-fn on_helper<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+fn on_helper<Outcome: Send + 'static>(work: impl FnOnce() -> Outcome + Send + 'static) -> Receiver<Outcome> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     // A thread that does not start drops the sender: the caller sees `Disconnected` and tries again.
     std::thread::Builder::new()
