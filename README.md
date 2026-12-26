@@ -142,6 +142,11 @@ Open the XTM at [#coms](https://xtm.wbsps.ca/#coms), [#coms-3](https://xtm.wbsps
 5. WATCH INTERRUPT light when someone talks.
 <!-- /made:use -->
 
+## Button panels: Companion over Ember+
+
+The [control card](docs/companion-control-card.md) sets up hold-to-talk buttons in Bitfocus Companion. The Tap releases such a
+key when the Ember+ connection that holds it closes or stops answering.
+
 Open **INTERCOM** in the footer. Its tabs: the two super panels (M451, eight M7888, M5040R), the MATRIX (M712M), the test meters
 (M405F) with MICROCOM III (M7003), a bucket for each turret, the PANELS (M7880) and the MODULAR PANEL (M7887). The IFBs (M7889) are under
 **MONITORING → IFB**.

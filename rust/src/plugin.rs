@@ -198,8 +198,8 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
     const MODULE: &str = "coms";
     const ROUTE: &str = "/api/coms";
     let mut parameters = vec![
-        Param::boolean(MODULE, "coms/talkback/op", "M451 · OPERATOR TALK").read(ROUTE, "/op_talk").write(ROUTE, r#"{"op_talk": $v}"#).on_air(),
-        Param::boolean(MODULE, "coms/talkback/prod", "M451 · PRODUCER TALK").read(ROUTE, "/prod_talk").write(ROUTE, r#"{"prod_talk": $v}"#).on_air(),
+        Param::boolean(MODULE, "coms/talkback/op", "M451 · OPERATOR TALK").read(ROUTE, "/op_talk").write(ROUTE, r#"{"op_talk": $v}"#).on_air().momentary(),
+        Param::boolean(MODULE, "coms/talkback/prod", "M451 · PRODUCER TALK").read(ROUTE, "/prod_talk").write(ROUTE, r#"{"prod_talk": $v}"#).on_air().momentary(),
         Param::boolean(MODULE, "coms/talkback/slate", "M451 · SLATE").read(ROUTE, "/slate").write(ROUTE, r#"{"slate": $v}"#).on_air(),
         Param::number(MODULE, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(ROUTE, "/threshold_db").write(ROUTE, r#"{"threshold_db": $v}"#),
         Param::number(MODULE, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(ROUTE, "/level_db").write(ROUTE, r#"{"level_db": $v}"#),
@@ -229,7 +229,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         let (path, label) = (format!("coms/stn/{number}"), format!("M7886 STN {number}"));
         let turret_body = |key: &str| format!(r#"{{"stn": {{"n": {number}, "{key}": $v}}}}"#);
         parameters.push(Param::boolean(MODULE, format!("{path}/mic"), format!("{label} · MIC ON")).read(ROUTE, format!("/stn/{index}/mic")).write(ROUTE, turret_body("mic")).on_air());
-        parameters.push(Param::boolean(MODULE, format!("{path}/talkback"), format!("{label} · TALKBACK")).read(ROUTE, format!("/stn/{index}/talkback")).write(ROUTE, turret_body("talkback")).on_air());
+        parameters.push(Param::boolean(MODULE, format!("{path}/talkback"), format!("{label} · TALKBACK")).read(ROUTE, format!("/stn/{index}/talkback")).write(ROUTE, turret_body("talkback")).on_air().momentary());
         parameters.push(Param::boolean(MODULE, format!("{path}/flick"), format!("{label} · FLICK (the M755 lamp blinks)")).read(ROUTE, format!("/stn/{index}/flick")).write(ROUTE, turret_body("flick")));
         for (key, name, what) in [("spk_db", "speaker", "SPEAKER"), ("hs_l_db", "headset_l", "HEADSET L"), ("hs_r_db", "headset_r", "HEADSET R")] {
             parameters.push(Param::number(MODULE, format!("{path}/{name}"), format!("{label} · {what}"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/{key}")).write(ROUTE, turret_body(key)));
@@ -296,6 +296,24 @@ mod tests {
                 _ => serde_json::json!(0),
             };
             parameter.body(&probe).unwrap_or_else(|error| panic!("{error}"));
+        }
+    }
+
+    /// The hold-to-talk keys, and only those, are momentary: Ember+ releases them when the connection that holds one
+    /// closes. `MIC ON`, SLATE and the crosspoints are latched. The body that releases a key must parse.
+    #[test]
+    fn the_hold_to_talk_keys_are_momentary() {
+        let parameters = super::params();
+        let momentary: Vec<&str> = parameters.iter().filter(|parameter| parameter.momentary).map(|parameter| parameter.path.as_str()).collect();
+        let mut expected = vec!["coms/talkback/op".to_string(), "coms/talkback/prod".to_string()];
+        expected.extend((1..=8).map(|number| format!("coms/stn/{number}/talkback")));
+        assert_eq!(momentary, expected);
+        for parameter in parameters.iter().filter(|parameter| parameter.momentary) {
+            let (route, body) = parameter.body(&serde_json::json!(false)).unwrap();
+            assert_eq!(route, "/api/coms");
+            let change = crate::body::parse(body.as_object().unwrap()).unwrap();
+            let released = [change.operator_talk, change.producer_talk, change.turret.and_then(|turret| turret.talkback)];
+            assert_eq!(released.into_iter().flatten().collect::<Vec<_>>(), [false], "{}", parameter.path);
         }
     }
 

@@ -17,7 +17,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | Check | What it checks |
 |---|---|
 | Links | Each link in the Markdown and HTML of this repository goes to a file that git tracks, and each `#anchor` to a heading |
-| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. coms.json: an interrupted save keeps the old file, and a file that does not parse is logged. The NDI LINE preset against a fake NDI bucket: on sets NDI TX n, NDI RX n and the line's receiver; off clears only what it set; a loop through our own NDI TX n is refused and NDI goes back as it was. The A/B failover. The typed reply and `POST` body against their schemas. |
+| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. coms.json: an interrupted save keeps the old file, and a file that does not parse is logged. The NDI LINE preset against a fake NDI bucket: on sets NDI TX n, NDI RX n and the line's receiver; off clears only what it set; a loop through our own NDI TX n is refused and NDI goes back as it was. The hold-to-talk keys (OPERATOR, PRODUCER, TALKBACK), and only those, are momentary. The A/B failover. The typed reply and `POST` body against their schemas. |
 | [test/check-pages.mjs](test/check-pages.mjs) | The pages of keys of the M7887 (six keys a module): BACK and NEXT loop round the three pages; BACK or NEXT glows when the page it goes to has a key that is in; the page of each line is kept across a reload |
 | The XTM, headless, on INTERCOM | At least 10 modules; M451, M7887 and M712M show; no part goes out of a module; no script error |
 | The XTM, headless, on MONITORING → IFB | At least 8 modules; M7889 shows; no part goes out of a module; no script error |
@@ -44,6 +44,7 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 7. Open MONITORING → IFB. Set an INTERRUPT ORDER input and talk on it. Make sure that the gate lamp and INTERRUPT
    come on and that the program goes down.
 8. On a TURRETS tab, push MIC ON: make sure that the M755 lamp is red. Hold TALKBACK: the lamp is yellow.
+   Follow the [Companion control card](docs/companion-control-card.md) from start to end.
 9. On the tab after the MATRIX, click MICROCOM III and type (Alt+1 … Alt+0 = F1 … F10). The status panel tells which Matrix
    Engine runs.
 10. NDI LINE (needs the NDI runtime and a second machine with an NDI receiver and sender): on the second machine send
