@@ -1,0 +1,148 @@
+{
+ "format": 1,
+ "units": {
+  "api": {
+   "format": 1,
+   "unit": "api",
+   "status": "skipped",
+   "why": "--no-api",
+   "date": "2026-12-26T13:31:31Z",
+   "fingerprint": "ed3d39ad60499719f198d251417850042dc74ceb222526fa485a800dcbe8567b",
+   "shellCommit": "ec40e7198b19f5bf802d6b33c4d6a165d9fa4ced",
+   "moduleCommit": "9eef219e42e7aef12f2b342a3a935ca19256178d",
+   "tools": {
+    "node": "24.11",
+    "chrome": "159",
+    "vite": "8.3.8"
+   },
+   "dependencies": "fc1e333024d4"
+  },
+  "checks": {
+   "format": 1,
+   "unit": "checks",
+   "status": "pass",
+   "why": "1 ran",
+   "date": "2026-12-26T13:31:31Z",
+   "fingerprint": "ed3d39ad60499719f198d251417850042dc74ceb222526fa485a800dcbe8567b",
+   "shellCommit": "ec40e7198b19f5bf802d6b33c4d6a165d9fa4ced",
+   "moduleCommit": "9eef219e42e7aef12f2b342a3a935ca19256178d",
+   "tools": {
+    "node": "24.11",
+    "chrome": "159",
+    "vite": "8.3.8"
+   },
+   "dependencies": "fc1e333024d4"
+  },
+  "golden": {
+   "format": 1,
+   "unit": "golden",
+   "status": "pass",
+   "why": "2 view(s) as stored",
+   "date": "2026-12-26T13:31:31Z",
+   "fingerprint": "ed3d39ad60499719f198d251417850042dc74ceb222526fa485a800dcbe8567b",
+   "shellCommit": "ec40e7198b19f5bf802d6b33c4d6a165d9fa4ced",
+   "moduleCommit": "9eef219e42e7aef12f2b342a3a935ca19256178d",
+   "tools": {
+    "node": "24.11",
+    "chrome": "159",
+    "vite": "8.3.8"
+   },
+   "dependencies": "fc1e333024d4"
+  },
+  "links": {
+   "format": 1,
+   "unit": "links",
+   "status": "pass",
+   "why": "4 pages, 60 links, external skipped",
+   "date": "2026-12-26T13:31:31Z",
+   "fingerprint": "ed3d39ad60499719f198d251417850042dc74ceb222526fa485a800dcbe8567b",
+   "shellCommit": "ec40e7198b19f5bf802d6b33c4d6a165d9fa4ced",
+   "moduleCommit": "9eef219e42e7aef12f2b342a3a935ca19256178d",
+   "tools": {
+    "node": "24.11",
+    "chrome": "159",
+    "vite": "8.3.8"
+   },
+   "dependencies": "fc1e333024d4"
+  },
+  "rust": {
+   "format": 1,
+   "unit": "rust",
+   "status": "skipped",
+   "why": "--no-rust",
+   "date": "2026-12-26T13:31:31Z",
+   "fingerprint": "ed3d39ad60499719f198d251417850042dc74ceb222526fa485a800dcbe8567b",
+   "shellCommit": "ec40e7198b19f5bf802d6b33c4d6a165d9fa4ced",
+   "moduleCommit": "9eef219e42e7aef12f2b342a3a935ca19256178d",
+   "tools": {
+    "node": "24.11",
+    "chrome": "159",
+    "vite": "8.3.8"
+   },
+   "dependencies": "fc1e333024d4"
+  }
+ },
+ "sets": {
+  "fc1e333024d4": [
+   "COMS.WBSps.ca/.github/workflows/links.yml",
+   "COMS.WBSps.ca/.gitmodules",
+   "COMS.WBSps.ca/LICENSE",
+   "COMS.WBSps.ca/Microcom-Simulator",
+   "COMS.WBSps.ca/NOTICE",
+   "COMS.WBSps.ca/README.md",
+   "COMS.WBSps.ca/TEST.md",
+   "COMS.WBSps.ca/docs/bucket.png",
+   "COMS.WBSps.ca/docs/companion-control-card.md",
+   "COMS.WBSps.ca/docs/front-m405f-test-meters.png",
+   "COMS.WBSps.ca/docs/front-m5040r-intercom-anc-receiver.png",
+   "COMS.WBSps.ca/docs/front-m7003.png",
+   "COMS.WBSps.ca/docs/front-m712m.png",
+   "COMS.WBSps.ca/docs/front-m755.png",
+   "COMS.WBSps.ca/docs/front-m7880.png",
+   "COMS.WBSps.ca/docs/front-m7886.png",
+   "COMS.WBSps.ca/docs/front-m7887.png",
+   "COMS.WBSps.ca/docs/front-m7888.png",
+   "COMS.WBSps.ca/docs/front-m7889.png",
+   "COMS.WBSps.ca/docs/front.png",
+   "COMS.WBSps.ca/docs/pcb.png",
+   "COMS.WBSps.ca/midi/README.md",
+   "COMS.WBSps.ca/midi/profile.json",
+   "COMS.WBSps.ca/module-interface.json",
+   "COMS.WBSps.ca/module.json",
+   "COMS.WBSps.ca/rust/Cargo.toml",
+   "COMS.WBSps.ca/rust/build.rs",
+   "COMS.WBSps.ca/rust/schema/coms-post.schema.json",
+   "COMS.WBSps.ca/rust/schema/coms.schema.json",
+   "COMS.WBSps.ca/rust/src/api_tests.rs",
+   "COMS.WBSps.ca/rust/src/body.rs",
+   "COMS.WBSps.ca/rust/src/chain.rs",
+   "COMS.WBSps.ca/rust/src/endpoint.rs",
+   "COMS.WBSps.ca/rust/src/engine.rs",
+   "COMS.WBSps.ca/rust/src/failover.rs",
+   "COMS.WBSps.ca/rust/src/inputs.rs",
+   "COMS.WBSps.ca/rust/src/lib.rs",
+   "COMS.WBSps.ca/rust/src/ndi_line.rs",
+   "COMS.WBSps.ca/rust/src/plugin.rs",
+   "COMS.WBSps.ca/rust/src/store.rs",
+   "COMS.WBSps.ca/rust/src/talk.rs",
+   "COMS.WBSps.ca/rust/src/turret.rs",
+   "COMS.WBSps.ca/rust/src/types.rs",
+   "COMS.WBSps.ca/test/check-pages.mjs",
+   "COMS.WBSps.ca/test/golden/coms.json",
+   "COMS.WBSps.ca/test/golden/ifb.json",
+   "COMS.WBSps.ca/test/module-test.json",
+   "COMS.WBSps.ca/test/run.mjs",
+   "COMS.WBSps.ca/web/anc-log.ts",
+   "COMS.WBSps.ca/web/anc-screen.ts",
+   "COMS.WBSps.ca/web/api-types.ts",
+   "COMS.WBSps.ca/web/coms.css",
+   "COMS.WBSps.ca/web/coms.ts",
+   "COMS.WBSps.ca/web/index.ts",
+   "COMS.WBSps.ca/web/keys.ts",
+   "COMS.WBSps.ca/web/mc3-socket.ts",
+   "COMS.WBSps.ca/web/mc3.ts",
+   "COMS.WBSps.ca/web/names.ts",
+   "COMS.WBSps.ca/web/test-points.ts"
+  ]
+ }
+}
