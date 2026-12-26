@@ -5,7 +5,7 @@
 //! test `post_schema_is_current`) gives the faces their TypeScript type (XTM (Ward-Beck XTM console) tools/gen-types.mjs → web/api-types.ts),
 //! so a key renamed here fails `npx tsc --noEmit` in the XTM.
 //!
-//! `parse` reads a body as loosely as `post` read it before: a switch takes any value (`wbs_pyshim::truthy`), a level
+//! `parse` reads a body as loosely as `post` read it before: a switch takes any value (`wbs_values::is_switched_on`), a level
 //! is clamped to its range, names are trimmed and in capitals. The schema gives the strict form that the faces send.
 //! The test `typed_body_parses_back` sends a typed body through `parse`, so a key of the schema that `parse` does not
 //! read fails it. A body can change several things at once; `post` now checks all of it before it changes anything.
@@ -180,7 +180,7 @@ fn level_at(object: &Map<String, Value>, key: &str, lowest: f64, highest: f64) -
 
 /// Reads the optional switch `key` of `object`. Why: a switch takes any value (truthy), as the parameters send it.
 fn switch(object: &Map<String, Value>, key: &str) -> Option<bool> {
-    object.get(key).map(wbs_pyshim::truthy)
+    object.get(key).map(wbs_values::is_switched_on)
 }
 
 /// Reads number `key` of `object`, 1 … `maximum`, or gives error `message`. Why: ifb.n, ifb.slot and stn.n.
