@@ -6,7 +6,7 @@
  * Why a separate file: the talk with the Tap is one job, apart from the drawing. index.ts, names.ts and
  * test-points.ts use it.
  *
- * The client polls ten times a second while a view of it shows. A change from here shows at once and goes to the
+ * The client polls four times a second while a view of it shows. A change from here shows at once and goes to the
  * Tap; the next poll gives the Tap's value.
  */
 
@@ -104,8 +104,8 @@ class ComsClient {
   private listeners = new Set<() => void>();
   /** The last state without the meters, as JSON (JavaScript Object Notation). Why: it tells a change of shape from a change of meters. */
   private shape = '';
-  /** Polls ten times a second while a view that watches shows. Why: lazy; no poll while none shows. */
-  private timer = new ShownTimer(100, () => void this.poll());
+  /** Polls four times a second while a view that watches shows. Why: lazy; no poll while none shows, and ten a second cost the Tap more than the lamps need (Ward-Beck-Audio-Tap#38). */
+  private timer = new ShownTimer(250, () => void this.poll());
   /** True while a poll waits for its reply. Why: only one poll at a time. */
   private busy = false;
 
