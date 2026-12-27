@@ -47,15 +47,21 @@ pub fn start() {
         .ok();
 }
 
-/// Runs the engine until the Tap stops: each 5 milliseconds it takes the new samples of each receiver, mixes one block and
-/// writes each output.
-///
-/// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
-/// starts again from the head of each receiver.
-fn worker() {
-    // Real-time first: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
-    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
-    let outputs: Vec<Option<Arc<MxlFlow>>> = DESTINATIONS
+/// The output flows of the engine, open and registered. Why: the worker writes each one every pass.
+struct Outputs {
+    /// One for each of `DESTINATIONS` (None: a destination with no flow of its own).
+    destinations: Vec<Option<Arc<MxlFlow>>>,
+    /// The send of each IFB (Interruptible Foldback).
+    ifb_sends: Vec<Arc<MxlFlow>>,
+    /// The speaker and headset of each announcer's turret.
+    turrets: Vec<Arc<MxlFlow>>,
+    /// The microphone of each announcer alone.
+    microphones: Vec<Arc<MxlFlow>>,
+}
+
+/// Opens every output flow: the destinations, the IFB sends, the turrets and the announcers' microphones.
+fn open_outputs() -> Outputs {
+    let destinations: Vec<Option<Arc<MxlFlow>>> = DESTINATIONS
         .iter()
         .map(|destination| {
             let label = match *destination {
@@ -73,33 +79,94 @@ fn worker() {
             Some(open(destination, &label, 1))
         })
         .collect();
-    let ifb_outputs: Vec<Arc<MxlFlow>> = (1..=IFBS).map(|number| open(&format!("ifb{number}"), &format!("IFB SEND {number}"), 2)).collect();
-    let turret_outputs: Vec<Arc<MxlFlow>> = (1..=LINES).map(|number| open(&format!("stn{number}"), &format!("M7886 Announcer {number} (speaker, headset L, R)"), 3)).collect();
+    let ifb_sends = (1..=IFBS).map(|number| open(&format!("ifb{number}"), &format!("IFB SEND {number}"), 2)).collect();
+    let turrets = (1..=LINES).map(|number| open(&format!("stn{number}"), &format!("M7886 Announcer {number} (speaker, headset L, R)"), 3)).collect();
     // The voice of each announcer alone (user, 2026-12-06: "all the announcers should feed this by default"; the
     // POD16s of the P160, P160.WBSps.ca/rust start): its own receive (`stn<n>`) while `MIC ON` is latched or TALKBACK
     // held, on wbs-coms-mic1 … 8.
-    let microphone_outputs: Vec<Arc<MxlFlow>> = (1..=LINES).map(|number| open(&format!("mic{number}"), &format!("M7886 Announcer {number} Mic"), 1)).collect();
     // The raw microphone of each turret goes out to its chain, and comes back, in its endpoint (endpoint.rs).
+    let microphones = (1..=LINES).map(|number| open(&format!("mic{number}"), &format!("M7886 Announcer {number} Mic"), 1)).collect();
+    Outputs { destinations, ifb_sends, turrets, microphones }
+}
+
+/// The receivers of the engine, the block of each (two channels: mono in [0], or stereo), kept from pass to pass, and
+/// the places that the mix looks them up by.
+struct Inputs {
+    /// Each receiver in the order of `RECEIVER_SLOTS`.
+    receivers: Vec<ReceiverInput>,
+    receiver_blocks: Vec<[Vec<f64>; 2]>,
+    /// The router's transmitters, in the order of `ROUTER`.
+    router: Vec<ReceiverInput>,
+    router_blocks: Vec<[Vec<f64>; 2]>,
+    /// The receiver slot of each panel.
+    slots: Vec<String>,
+    /// What the endpoint of each panel sends back, in the order of `slots`.
+    endpoints: Vec<ReceiverInput>,
+    endpoint_blocks: Vec<[Vec<f64>; 2]>,
+    /// The place in `receivers` of each IFB (Interruptible Foldback) program.
+    ifb_receivers: Vec<usize>,
+    /// The place in `receivers` of each IFB return.
+    return_receivers: Vec<usize>,
+    /// The own CUE input of each destination that has one: its slot and its place in `receivers`.
+    cue_receivers: Vec<Option<(String, usize)>>,
+    /// The place in `DESTINATIONS` of each IFB.
+    ifb_destinations: Vec<usize>,
+    /// The place in `DESTINATIONS` of the first turret's mix.
+    turret_destination: usize,
+    turret_slots: Vec<String>,
+}
+
+impl Inputs {
+    /// Makes every receiver, none of them open yet: the worker opens them in its loop.
+    fn new() -> Inputs {
+        // Each receiver in the order of `RECEIVER_SLOTS`, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
+        let receivers: Vec<ReceiverInput> = RECEIVER_SLOTS.iter().map(|slot| ReceiverInput { name: slot.to_string(), ..ReceiverInput::default() }).collect();
+        let receiver_blocks: Vec<[Vec<f64>; 2]> = RECEIVER_SLOTS.iter().map(|_| [Vec::new(), Vec::new()]).collect();
+        // The router's transmitters: always read (a missing one is silence, not an error).
+        let router: Vec<ReceiverInput> = ROUTER.iter().map(|(slot, flow)| ReceiverInput { name: slot.to_string(), source: flow.to_string(), ..ReceiverInput::default() }).collect();
+        let router_blocks: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
+        // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES), and its place in `RECEIVER_SLOTS`.
+        let slots: Vec<String> = KINDS.iter().flat_map(|slot| (1..=LINES).map(move |number| format!("{}{number}", slot.to_ascii_lowercase()))).collect();
+        // Each panel's receive comes from its endpoint (its own thread or process): `wbs-coms-<slot>rx`, in the order of
+        // `slots`. A missing one is silence.
+        let endpoints: Vec<ReceiverInput> = slots.iter().map(|slot| ReceiverInput { name: slot.clone(), source: receive_flow(slot), ..ReceiverInput::default() }).collect();
+        let endpoint_blocks: Vec<[Vec<f64>; 2]> = slots.iter().map(|_| [Vec::new(), Vec::new()]).collect();
+        // The program and the return of each IFB (Interruptible Foldback), the own CUE input of each destination, in `RECEIVER_SLOTS`; the IFB destinations.
+        let ifb_receivers: Vec<usize> = (1..=IFBS).map(|number| receiver_index(&format!("ifb{number}"))).collect();
+        let return_receivers: Vec<usize> = (1..=IFBS).map(|number| receiver_index(&format!("ret{number}"))).collect();
+        let cue_receivers: Vec<Option<(String, usize)>> = DESTINATIONS.iter().map(|destination| cue_slot(destination).map(|cue| { let place = receiver_index(&cue); (cue, place) })).collect();
+        let ifb_destinations: Vec<usize> = (1..=IFBS).map(|number| destination_index(&format!("IFB{number}"))).collect();
+        let turret_destination = destination_index("STN1");
+        let turret_slots: Vec<String> = (1..=LINES).map(|number| format!("stn{number}")).collect();
+        Inputs { receivers, receiver_blocks, router, router_blocks, slots, endpoints, endpoint_blocks, ifb_receivers, return_receivers, cue_receivers, ifb_destinations, turret_destination, turret_slots }
+    }
+}
+
+/// Runs the engine until the Tap stops: each 5 milliseconds it takes the new samples of each receiver, mixes one block and
+/// writes each output.
+///
+/// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
+/// starts again from the head of each receiver.
+fn worker() {
+    // Real-time first: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
+    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
+    let Outputs { destinations: outputs, ifb_sends: ifb_outputs, turrets: turret_outputs, microphones: microphone_outputs } = open_outputs();
     wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
-    // Each receiver in the order of `RECEIVER_SLOTS`, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
-    let mut inputs: Vec<ReceiverInput> = RECEIVER_SLOTS.iter().map(|slot| ReceiverInput { name: slot.to_string(), ..ReceiverInput::default() }).collect();
-    let mut receiver_blocks: Vec<[Vec<f64>; 2]> = RECEIVER_SLOTS.iter().map(|_| [Vec::new(), Vec::new()]).collect();
-    // The router's transmitters: always read (a missing one is silence, not an error).
-    let mut router: Vec<ReceiverInput> = ROUTER.iter().map(|(slot, flow)| ReceiverInput { name: slot.to_string(), source: flow.to_string(), ..ReceiverInput::default() }).collect();
-    let mut router_blocks: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
-    // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES), and its place in `RECEIVER_SLOTS`.
-    let slots: Vec<String> = KINDS.iter().flat_map(|slot| (1..=LINES).map(move |number| format!("{}{number}", slot.to_ascii_lowercase()))).collect();
-    // Each panel's receive comes from its endpoint (its own thread or process): `wbs-coms-<slot>rx`, in the order of
-    // `slots`. A missing one is silence.
-    let mut endpoints: Vec<ReceiverInput> = slots.iter().map(|slot| ReceiverInput { name: slot.clone(), source: receive_flow(slot), ..ReceiverInput::default() }).collect();
-    let mut endpoint_blocks: Vec<[Vec<f64>; 2]> = slots.iter().map(|_| [Vec::new(), Vec::new()]).collect();
-    // The program and the return of each IFB (Interruptible Foldback), the own CUE input of each destination, in `RECEIVER_SLOTS`; the IFB destinations.
-    let ifb_receivers: Vec<usize> = (1..=IFBS).map(|number| receiver_index(&format!("ifb{number}"))).collect();
-    let return_receivers: Vec<usize> = (1..=IFBS).map(|number| receiver_index(&format!("ret{number}"))).collect();
-    let cue_receivers: Vec<Option<(String, usize)>> = DESTINATIONS.iter().map(|destination| cue_slot(destination).map(|cue| { let place = receiver_index(&cue); (cue, place) })).collect();
-    let ifb_destinations: Vec<usize> = (1..=IFBS).map(|number| destination_index(&format!("IFB{number}"))).collect();
-    let turret_destination = destination_index("STN1");
-    let turret_slots: Vec<String> = (1..=LINES).map(|number| format!("stn{number}")).collect();
+    let Inputs {
+        receivers: mut inputs,
+        mut receiver_blocks,
+        mut router,
+        mut router_blocks,
+        slots,
+        mut endpoints,
+        mut endpoint_blocks,
+        ifb_receivers,
+        return_receivers,
+        cue_receivers,
+        ifb_destinations,
+        turret_destination,
+        turret_slots,
+    } = Inputs::new();
     // The blocks that the mix makes, kept from pass to pass (no allocation per pass: docs/ELASTIC-DSP.md R4).
     let mut talk: Vec<f64> = Vec::new();
     let mut silent: Vec<f64> = Vec::new();
