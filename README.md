@@ -1,5 +1,167 @@
 # M451-COMS.WBSps.ca
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### M451 Talkback Module
+
+```mermaid
+flowchart LR
+    M451__microphones(["OPERATOR / PRODUCER"])
+    M451__keys{{"TALK KEYS"}}
+    M451__sum(("TALK SUM"))
+    M451__detector>"PEAK DETECTOR"]
+    M451__compressor["COMPRESSOR"]
+    M451__level[/"TALK LEVEL"\]
+    M451__slate(["SLATE TONE"])
+    M451__all[["ALL KEY"]]
+    M451__microphones --> M451__keys
+    M451__keys --> M451__sum
+    M451__sum --> M451__compressor
+    M451__compressor --> M451__level
+    M451__level --> M712M__crosspoints
+    M451__sum --> M451__detector
+    M451__detector -.-> M451__compressor
+    M451__slate --> M712M__crosspoints
+    M451__all -.-> M712M__crosspoints
+    M712M__crosspoints["M712M · CROSSPOINTS"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M7880-M7887-M7888 Line panel, coms line and super panel (the same endpoint and matrix code)
+
+```mermaid
+flowchart LR
+    M7880_M7887_M7888__receive(["LINE / PANEL RECEIVE"])
+    M7880_M7887_M7888__backup(["BACKUP LEG"])
+    M7880_M7887_M7888__failover{{"A / B FAILOVER"}}
+    M7880_M7887_M7888__cue(["CUE INPUT"])
+    M7880_M7887_M7888__transmit(["PANEL TRANSMIT"])
+    M7880_M7887_M7888__receive --> M7880_M7887_M7888__failover
+    M7880_M7887_M7888__backup --> M7880_M7887_M7888__failover
+    M7880_M7887_M7888__failover --> M712M__crosspoints
+    M7880_M7887_M7888__cue --> M712M__crosspoints
+    M712M__party --> M7880_M7887_M7888__transmit
+    M712M__crosspoints["M712M · CROSSPOINTS"]:::outside
+    M712M__party["M712M · PARTY MIX-MINUS"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M712M Talk Matrix
+
+```mermaid
+flowchart LR
+    M712M__program(["PROGRAM"])
+    M712M__router(["ROUTER SOURCES"])
+    M712M__meters>"SOURCE METERS"]
+    M712M__crosspoints(("CROSSPOINTS"))
+    M712M__party(("PARTY MIX-MINUS"))
+    M712M__buses(["BUS OUT"])
+    M712M__program --> M712M__crosspoints
+    M712M__router --> M712M__crosspoints
+    M712M__crosspoints --> M712M__party
+    M712M__party --> M712M__buses
+    M712M__crosspoints --> M712M__meters
+```
+
+### M7886 Announcer Turret (eight)
+
+```mermaid
+flowchart LR
+    M7886__receive(["MIC RECEIVE"])
+    M7886__chain["GATE EQ COMP"]
+    M7886__gate["MIC / TALKBACK"]
+    M7886__microphone_output(["MIC OUT"])
+    M7886__dim["SPEAKER DIM"]
+    M7886__speaker[/"SPEAKER LEVEL"\]
+    M7886__headset[/"HEADSET L / R"\]
+    M7886__output(["TURRET OUT"])
+    M7886__receive --> M7886__chain
+    M7886__chain --> M7886__gate
+    M7886__gate --> M712M__crosspoints
+    M7886__gate --> M7886__microphone_output
+    M712M__party --> M7886__speaker
+    M7886__speaker --> M7886__dim
+    M7886__dim --> M7886__output
+    M712M__party --> M7886__headset
+    M7886__headset --> M7886__output
+    M7886__gate -.-> M7886__dim
+    M712M__crosspoints["M712M · CROSSPOINTS"]:::outside
+    M712M__party["M712M · PARTY MIX-MINUS"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M7889 Headphone Interrupt (eight)
+
+```mermaid
+flowchart LR
+    M7889__program(["IFB PROGRAM"])
+    M7889__returns>"RETURN"]
+    M7889__order{{"INTERRUPT ORDER"}}
+    M7889__duck["PROGRAM DUCK"]
+    M7889__sum(("IFB SUM"))
+    M7889__output(["IFB SEND"])
+    M7889__program --> M7889__duck
+    M7889__duck --> M7889__sum
+    M7889__sum --> M7889__output
+    M7889__order --> M7889__sum
+    M7889__order -.-> M7889__duck
+    M712M__crosspoints --> M7889__sum
+    M712M__crosspoints --> M7889__order
+    M712M__crosspoints -.-> M7889__duck
+    M712M__crosspoints["M712M · CROSSPOINTS"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M405F Test Meters
+
+```mermaid
+flowchart LR
+    M405F__pick{{"TEST POINT PICKS"}}
+    M405F__meter>"VU METERS"]
+    M712M__meters --> M405F__meter
+    M405F__pick -.-> M405F__meter
+    M712M__meters["M712M · SOURCE METERS"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M755 Tally (lamp only, no audio processing)
+
+```mermaid
+flowchart LR
+    M755__state[["MIC / PROGRAM STATE"]]
+    M755__flick[["FLICK"]]
+    M755__lamp(["LAMP"])
+    M755__state -.-> M755__lamp
+    M755__flick -.-> M755__lamp
+    M7886__gate -.-> M755__state
+    M7886__gate["M7886 · MIC / TALKBACK"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+### M5040R Intercom ANC Receiver (text only, no audio)
+
+```mermaid
+flowchart LR
+    M5040R__log(["ANC LOG"])
+    M5040R__window(["MESSAGE WINDOW"])
+    M5040R__log --> M5040R__window
+```
+
+### M7003 MICROCOM III (control software on screen, no audio)
+
+```mermaid
+flowchart LR
+    M7003__screen[["MATRIX SCREEN"]]
+    M7003__socket["TAP SOCKET"]
+    M7003__screen --> M7003__socket
+    M7003__socket --> M7003__screen
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|

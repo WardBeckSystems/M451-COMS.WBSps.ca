@@ -15,7 +15,9 @@ Draft, under the development manufacturer identifier 7D. Written by `tools/midi2
 
 ## anc (bucket MOIP, 16)
 
-Profile `7D 00 00 10 01`. Resources: ResourceList, DeviceInfo, State.
+Profile `7D 00 00 10 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+
+Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 
 | Parameter | Kind |
 |---|---|
@@ -50,7 +52,9 @@ Profile `7D 00 00 10 01`. Resources: ResourceList, DeviceInfo, State.
 
 ## coms (bucket INTERCOM, 10)
 
-Profile `7D 00 00 0A 01`. Resources: ResourceList, DeviceInfo, State.
+Profile `7D 00 00 0A 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+
+Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 
 | Parameter | Kind |
 |---|---|
@@ -4644,7 +4648,9 @@ Profile `7D 00 00 0A 01`. Resources: ResourceList, DeviceInfo, State.
 
 ## microcom (bucket CONTROL, 19)
 
-Profile `7D 00 00 13 01`. Resources: ResourceList, DeviceInfo, State.
+Profile `7D 00 00 13 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+
+Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 
 | Parameter | Kind |
 |---|---|
