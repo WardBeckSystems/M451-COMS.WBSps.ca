@@ -6,7 +6,7 @@
  * `WBS_SCHEMA_BLESS=1 cargo test schema_is_current` in the Tap, then `node tools/gen-types.mjs` in the XTM.
  */
 
-/** The GET /api/coms reply. Why: the faces poll it four times a second. */
+/** The GET /api/coms reply. Why: the faces poll it ten times a second. */
 export interface Coms {
   /** The sources of the matrix (the rows). */
   sources: string[];
