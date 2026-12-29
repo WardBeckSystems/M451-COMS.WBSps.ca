@@ -84,7 +84,7 @@ fn open_outputs() -> Outputs {
     let ifb_sends = (1..=IFBS).map(|number| open(&format!("ifb{number}"), &format!("IFB SEND {number}"), 2)).collect();
     let turrets = (1..=LINES).map(|number| open(&format!("stn{number}"), &format!("M7886 Announcer {number} (speaker, headset L, R)"), 3)).collect();
     // The voice of each announcer alone (user, 2026-12-06: "all the announcers should feed this by default"; the
-    // POD16s of the P160, P160.WBSps.ca/rust start): its own receive (`stn<n>`) while `MIC ON` is latched or TALKBACK
+    // POD16s of the P160, SUB MODULE - P160.WBSps.ca/rust start): its own receive (`stn<n>`) while `MIC ON` is latched or TALKBACK
     // held, on wbs-coms-mic1 … 8.
     let microphones = (1..=LINES).map(|number| open(&format!("mic{number}"), &format!("M7886 Announcer {number} Mic"), 1)).collect();
     // The raw microphone of each turret goes out to its chain, and comes back, in its endpoint (endpoint.rs).

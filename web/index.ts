@@ -52,7 +52,7 @@
  * panel work its own crosspoints: the M494's to the other LINEs, the M7880's to the other PNLs. The lines and panels
  * each have their own CUE input.
  *
- * The Tap does the audio (COMS.WBSps.ca/rust → /api/coms). The talk buses, the line transmits, the party bus and the
+ * The Tap does the audio (SUB MODULE - COMS.WBSps.ca/rust → /api/coms). The talk buses, the line transmits, the party bus and the
  * IFBs are MXL (Media eXchange Layer) flows (wbs-coms-tb1 …) for the router and each receiver. Without the Tap, the modules show in colour
  * with nothing lit, and the receivers say 'no TAP'.
  *

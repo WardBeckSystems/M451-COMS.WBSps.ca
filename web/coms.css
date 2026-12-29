@@ -1,5 +1,5 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
-/* The COMS rack (COMS.WBSps.ca/web/index.ts): faces drawn like the insert racks' panels
+/* The COMS rack (SUB MODULE - COMS.WBSps.ca/web/index.ts): faces drawn like the insert racks' panels
    (css/components/insert-rack.css); the MATRIX the 32ME's kind of screen. Materials and ink from the theme tokens. */
 .coms-rx { gap: 2px; }
 .coms-rx .ir-rx-pick { height: 20px; }

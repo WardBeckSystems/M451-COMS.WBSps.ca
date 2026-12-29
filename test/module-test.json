@@ -4,7 +4,7 @@
     {"view": "ifb", "minModules": 8, "models": ["M7889"]}
   ],
   "rust": {"crates": ["wbs-coms", "wbs-microcom"]},
-  "checks": ["node COMS.WBSps.ca/test/check-pages.mjs"],
+  "checks": ["node SUB MODULE - COMS.WBSps.ca/test/check-pages.mjs"],
   "api": [
     {"path": "/api/coms", "keys": ["sources", "dests", "xp", "ifb", "op_talk"]},
     {"path": "/api/microcom", "keys": ["ok", "ports", "productions"]}

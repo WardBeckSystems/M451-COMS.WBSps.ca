@@ -16,7 +16,7 @@
 
 import { DESTINATIONS } from './coms';
 
-/** The localStorage key. Why: the STATEBASE shares it (Statebase.WBSps.ca/web/statebase.ts SHARED). */
+/** The localStorage key. Why: the STATEBASE shares it (SUB MODULE - Statebase.WBSps.ca/web/statebase.ts SHARED). */
 const KEYS_KEY = 'xtm.coms.keys';
 
 /** The last raw text read, and its parse. Why: each render reads the map; parse only when it changed. */

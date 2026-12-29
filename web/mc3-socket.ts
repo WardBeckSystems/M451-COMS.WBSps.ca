@@ -6,7 +6,7 @@
  * Why a separate file: the transport to the Tap is one job, apart from the screen. mc3.ts uses it.
  */
 
-import type { WebSocketLike } from '../Microcom-Simulator/src/mc3/core/engine';
+import type { WebSocketLike } from '../SUB MODULE - Microcom-Simulator/src/mc3/core/engine';
 import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: the matrix engine runs in the Tap. */

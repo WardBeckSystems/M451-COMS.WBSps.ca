@@ -1,7 +1,7 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
  * MICROCOM III in the INTERCOM rack: the MicroCOM III Assignment Software of the Microcom-Simulator repository
- * (submodule Microcom-Simulator/, src/mc3), with its 80 × 25 screen on a face four modules wide.
+ * (submodule SUB MODULE - Microcom-Simulator/, src/mc3), with its 80 × 25 screen on a face four modules wide.
  *
  * The user asked for it (user, 2026-12-05: "the Microcom software emulation … the software from the microcom 3 … I
  * would like that repository to be tied to this … AND the intercom emulator running in rust as a module behind the
@@ -19,12 +19,12 @@
  * Why a separate file: the MICROCOM screen and its venues are one job, apart from the COMS faces. index.ts uses it.
  */
 
-import { App } from '../Microcom-Simulator/src/mc3/core/app';
-import type { WebSocketLike } from '../Microcom-Simulator/src/mc3/core/engine';
-import { CanvasRenderer } from '../Microcom-Simulator/src/mc3/canvas';
-import { keyOf } from '../Microcom-Simulator/src/mc3/webkeys';
-import { openEngineSocket } from '../Microcom-Simulator/src/local/socket';
-import { VENUES, masterControl } from '../Microcom-Simulator/src/local/venues';
+import { App } from '../SUB MODULE - Microcom-Simulator/src/mc3/core/app';
+import type { WebSocketLike } from '../SUB MODULE - Microcom-Simulator/src/mc3/core/engine';
+import { CanvasRenderer } from '../SUB MODULE - Microcom-Simulator/src/mc3/canvas';
+import { keyOf } from '../SUB MODULE - Microcom-Simulator/src/mc3/webkeys';
+import { openEngineSocket } from '../SUB MODULE - Microcom-Simulator/src/local/socket';
+import { VENUES, masterControl } from '../SUB MODULE - Microcom-Simulator/src/local/venues';
 import { tapHasEngine, TapSocket } from './mc3-socket';
 import { escapeMarkup } from '../../src/core/escape-markup';
 

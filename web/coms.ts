@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The client of the COMS engine: the names of the matrix (the same as the Tap's COMS.WBSps.ca/rust), the state from
+ * The client of the COMS engine: the names of the matrix (the same as the Tap's SUB MODULE - COMS.WBSps.ca/rust), the state from
  * GET /api/coms, and the changes sent with POST.
  *
  * Why a separate file: the talk with the Tap is one job, apart from the drawing. index.ts, names.ts and
@@ -23,7 +23,7 @@ export const LINES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
  *
  * Why: each panel is its own endpoint, with its own row (its receive) and column (what it hears) (user, 2026-12-09:
  * "the intercom matrix should be much larger", "the announcer turrets and the panels and the intercoms are all
- * different panels", "8 announce turrets, then 8 panels then 8 module panels"). The Tap's COMS.WBSps.ca/rust KINDS.
+ * different panels", "8 announce turrets, then 8 panels then 8 module panels"). The Tap's SUB MODULE - COMS.WBSps.ca/rust KINDS.
  */
 export const KINDS = ['LINE', 'PNL', 'STN'] as const;
 /** One kind of panel. Why: the faces and the lists take a kind. */
@@ -42,7 +42,7 @@ export const IFBS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
  * 1-4 and ZONE 1-16.
  *
  * Why: the user asked for the IFBs and the `AUX` on the matrix (user, 2026-12-09: "none of those show up on the
- * matrix", "talk to the `AUX` busses from the matrix"). The Tap's COMS.WBSps.ca/rust `DESTINATIONS`.
+ * matrix", "talk to the `AUX` busses from the matrix"). The Tap's SUB MODULE - COMS.WBSps.ca/rust `DESTINATIONS`.
  */
 export const DESTINATIONS = ['TB1', 'TB2', 'TB3', 'TB4', ...each('LINE'), ...each('PNL'), ...each('STN'), 'PARTY',
   'IFB1', 'IFB2', 'IFB3', 'IFB4', 'IFB5', 'IFB6', 'IFB7', 'IFB8', 'AUX1', 'AUX2', 'AUX3', 'AUX4',

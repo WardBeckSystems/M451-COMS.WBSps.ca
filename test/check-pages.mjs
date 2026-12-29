@@ -7,7 +7,7 @@
  * per module"). A key that is in on a page not shown must not be lost, and the page must survive a reload. The check
  * runs with no browser and no TAP: a headless page would talk to the live TAP, and a click on a key there would
  * switch a crosspoint.
- * Run: node COMS.WBSps.ca/test/check-pages.mjs (from the XTM (Ward-Beck XTM console); module-test.mjs runs it).
+ * Run: node SUB MODULE - COMS.WBSps.ca/test/check-pages.mjs (from the XTM (Ward-Beck XTM console); module-test.mjs runs it).
  */
 import { build } from 'rolldown';
 import { readFileSync, readdirSync } from 'node:fs';
