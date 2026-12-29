@@ -1,0 +1,14 @@
+{
+ "clippy::cognitive_complexity | rust/src/endpoint.rs | run": [
+  27
+ ],
+ "clippy::cognitive_complexity | rust/src/engine.rs | worker": [
+  44
+ ],
+ "clippy::cognitive_complexity | rust/src/lib.rs | post": [
+  27
+ ],
+ "clippy::cognitive_complexity | rust/src/store.rs | load": [
+  27
+ ]
+}
