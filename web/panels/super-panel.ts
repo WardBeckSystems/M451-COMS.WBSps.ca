@@ -110,7 +110,7 @@ const keyExpansionKeysExtra = (lineNumber: number, keyModule: number, superPanel
       const cellIndex = superCell(keyModule, group, place), centre = SUPER_COLUMNS[place % 2]!, screenTop = SUPER_ROWS[Math.floor(place / 2)]!;
       return screen(centre - SUPER_SCREEN_HALF_WIDTH, screenTop, centre + SUPER_SCREEN_HALF_WIDTH, screenTop - SUPER_SCREEN_HEIGHT, [superLabel(lineNumber, cellIndex).slice(0, 8)], '', 4, talkInk('LINE', lineNumber, [cellIndex]), superLabel(lineNumber, cellIndex).length > 4 ? 2 : 1)
         .replace('class="coms-screen"', `class="coms-screen coms-pick coms-assign coms-sp${place % 2 ? ' coms-sp-r' : ''}" data-coms-assign="LINE${lineNumber}:${cellIndex}" role="button" tabindex="0" aria-haspopup="listbox"`)
-        .replace(/title="[^"]*"/, `title="${escapeMarkup(`KEY ${cellIndex + 1}: ${superLabel(lineNumber, cellIndex)} (click: assign this key)`)}"`)
+        .replace(/title="[^"]*"/, () => `title="${escapeMarkup(`KEY ${cellIndex + 1}: ${superLabel(lineNumber, cellIndex)} (click: assign this key)`)}"`)
         + numbers(centre - 9.2, screenTop - SUPER_TAPE_TOP, centre + 9.2, screenTop - SUPER_TAPE_BOTTOM, [''], `${superTapePrefix(superPanel)}${cellIndex}`);
     }).join('');
 };

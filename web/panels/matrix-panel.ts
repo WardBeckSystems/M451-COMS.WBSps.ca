@@ -23,7 +23,7 @@ export function matrixModules(frame: Frame, state: Coms): [string, string] {
     if (source === destination) return `<td class="wr-td-crosspoint coms-xp-none${groupStart}"></td>`;
     const crosspoint = coms.crosspoint(source, destination);
     const name = (endpoint: string) => ROUTER_NAME[endpoint] ?? nice(endpoint);
-    return `<td class="wr-td-crosspoint${groupStart}"><button type="button" class="wr-matrix-btn coms-xp${crosspoint.on ? ' connected' : ''}" data-xp data-src="${source}" data-dst="${destination}" aria-pressed="${crosspoint.on}" aria-label="${escapeMarkup(`${name(source)} to ${nice(destination)}`)}" title="${escapeMarkup(`${name(source)} → ${nice(destination)}${whatIs(destination)} · ${decibelsText(crosspoint.db)} dB`)}" data-db="${crosspoint.on && crosspoint.db ? decibelsText(crosspoint.db) : ''}"><span class="wr-matrix-led"></span></button></td>`;
+    return `<td class="wr-td-crosspoint${groupStart}"><button type="button" class="wr-matrix-btn coms-xp${crosspoint.on ? ' connected' : ''}" data-xp data-src="${source}" data-dst="${destination}" aria-pressed="${Boolean(crosspoint.on)}" aria-label="${escapeMarkup(`${name(source)} to ${nice(destination)}`)}" title="${escapeMarkup(`${name(source)} → ${nice(destination)}${whatIs(destination)} · ${decibelsText(crosspoint.db)} dB`)}" data-db="${crosspoint.on && crosspoint.db ? decibelsText(crosspoint.db) : ''}"><span class="wr-matrix-led"></span></button></td>`;
   }).join('')}</tr>`;
   const section = (title: string) => `<tr class="coms-sect"><th colspan="${DESTINATIONS.length + 1}">${title}</th></tr>`;
   const rowsOf = (part: (typeof SOURCE_GROUPS)[number][]) => part.map(([title, sources]) => (title ? section(title) : '') + sources.map(row).join('')).join('');

@@ -14,6 +14,8 @@
  * Used by: web/panels/ (the line and wide panels, the screens) and web/view/dialogs.ts (assign()).
  */
 
+import { DESTINATIONS } from './coms';
+
 /** The localStorage key. Why: the STATEBASE shares it (Statebase.WBSps.ca/web/statebase.ts SHARED). */
 const KEYS_KEY = 'xtm.coms.keys';
 
@@ -32,8 +34,19 @@ const read = (): Record<string, Record<string, string>> => {
   return map;
 };
 
+/**
+ * Tells if a stored assignment is one that the list of a key cell offers: ALL or a destination.
+ *
+ * Why: the store can be written from outside this page (another machine through the STATEBASE, an opened file), and an
+ * assignment goes into the markup of its keys. Anything else counts as not assigned.
+ */
+const isTarget = (target: unknown): target is string => target === 'ALL' || (DESTINATIONS as readonly unknown[]).includes(target);
+
 /** Gives what cell `cell` of `panel` (LINE3, PNL3) is assigned to, or undefined for its default. */
-export const keyTarget = (panel: string, cell: number): string | undefined => read()[panel]?.[String(cell)];
+export const keyTarget = (panel: string, cell: number): string | undefined => {
+  const target: unknown = read()[panel]?.[String(cell)];
+  return isTarget(target) ? target : undefined;
+};
 
 /** Assigns cell `cell` of `panel` to `target`; '' gives it back its default. */
 export const setKeyTarget = (panel: string, cell: number, target: string): void => {
@@ -46,7 +59,7 @@ export const setKeyTarget = (panel: string, cell: number, target: string): void 
 };
 
 /** Gives every target assigned on `panel`. Why: the faces light the lamps of the assigned keys. */
-export const keyTargets = (panel: string): string[] => Object.values(read()[panel] ?? {});
+export const keyTargets = (panel: string): string[] => Object.values(read()[panel] ?? {}).filter(isTarget);
 
 /**
  * The page of keys that a line shows: 0 = KEYS 1-3, 1 = KEYS 4-6, 2 = KEYS 7-9 (ALL).
