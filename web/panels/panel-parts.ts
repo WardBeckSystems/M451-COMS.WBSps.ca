@@ -117,7 +117,7 @@ export const numbers = (left: number, top: number, right: number, bottom: number
   `<div class="coms-nums" style="${box(left, top, right, bottom)}">${labels.map((label, column) =>
     maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { cls: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, colour: colour })).join('')}</div>`;
 /** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
-export const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, `${extra}</div>`);
+export const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, () => `${extra}</div>`); // a function: `$` in a name stays text
 /**
  * Makes the panel's push buttons intercom keys: square, with the facets and the lamp in the key (not in a lower
  * key). Why: the intercom key look.
@@ -143,4 +143,4 @@ export const knob = (key: string, label: string, verticalPosition: number, minim
 /** Gives a send-level knob of a line (−∞ … +10 decibels). Why: the TALK and CUE levels, and the turret's levels. */
 export const lineKnob = (key: string, label: string, verticalPosition: number) => knob(key, label, verticalPosition, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);
 /** Puts panel `guest` on panel `host`, its lamps under the module id `lampModule`. Why: the M451 has the user's line on its face. */
-export const joinPanels = (host: string, guest: string, lampModule: string) => host.replace(/<\/div>$/, `<div data-coms-lamps="${lampModule}" style="display:contents">${guest.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '')}</div></div>`);
+export const joinPanels = (host: string, guest: string, lampModule: string) => host.replace(/<\/div>$/, () => `<div data-coms-lamps="${lampModule}" style="display:contents">${guest.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '')}</div></div>`);
