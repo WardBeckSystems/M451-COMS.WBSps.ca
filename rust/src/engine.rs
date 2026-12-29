@@ -10,11 +10,13 @@ use crate::endpoint::{receive_flow, start_local};
 use crate::inputs::ReceiverInput;
 use crate::store::restore;
 use crate::turret::turret_into;
-use crate::{cue_slot, flow_id, linear_gain, own_flow, panel, state, Coms, DESTINATIONS, IFBS, IFB_BUSES, IFB_HOLD_SECONDS, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RECEIVER_SLOTS, SLATE_DBFS, SLATE_HERTZ, SOURCES};
+use crate::{cue_slot, flow_id, linear_gain, own_flow, panel, state, Coms, Ifb, DESTINATIONS, IFBS, IFB_BUSES, IFB_HOLD_SECONDS, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RECEIVER_SLOTS, SLATE_DBFS, SLATE_HERTZ, SOURCES};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
+use wbs_rackio::block_loop::{self, BlockWorker, Every};
+use wbs_rackio::pace::Pace;
 use wbs_rackio::{lock, Reader, MAX_BLOCK, RING_S};
 
 /// Makes and registers an MXL (Media eXchange Layer) output flow wbs-coms-<id> with `channel_count` channels at 48 kHz. Why: each COMS output is a flow
@@ -142,272 +144,433 @@ impl Inputs {
     }
 }
 
-/// Runs the engine until the Tap stops: each 5 milliseconds it takes the new samples of each receiver, mixes one block and
-/// writes each output.
-///
-/// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
-/// starts again from the head of each receiver.
-fn worker() {
-    // Real-time first: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
-    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
-    let Outputs { destinations: outputs, ifb_sends: ifb_outputs, turrets: turret_outputs, microphones: microphone_outputs } = open_outputs();
-    wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
-    let Inputs {
-        receivers: mut inputs,
-        mut receiver_blocks,
-        mut router,
-        mut router_blocks,
-        slots,
-        mut endpoints,
-        mut endpoint_blocks,
-        ifb_receivers,
-        return_receivers,
-        cue_receivers,
-        ifb_destinations,
-        turret_destination,
-        turret_slots,
-    } = Inputs::new();
-    // The blocks that the mix makes, kept from pass to pass (no allocation per pass: docs/ELASTIC-DSP.md R4).
-    let mut talk: Vec<f64> = Vec::new();
-    let mut silent: Vec<f64> = Vec::new();
-    let mut mix: Vec<Vec<f64>> = DESTINATIONS.iter().map(|_| Vec::new()).collect();
-    let mut party: Vec<f64> = Vec::new();
-    let mut turret_block: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-    let mut ifb_block: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
-    let dropouts = wbs_rackio::dropouts::counter("coms");
-    let mut clock = Instant::now();
-    let mut tries = Instant::now() - Duration::from_secs(10);
-    // The next router / endpoint return to try to open (see REOPENS).
-    let mut cursor = 0usize;
-    let (mut envelope, mut phase) = (0.0f64, 0.0f64);
-    let (attack, release) = (1.0 - (-1.0 / (0.001 * RATE as f64)).exp(), 1.0 - (-1.0 / (1.0 * RATE as f64)).exp());
-    // The pace: 5 milliseconds while sound comes in or goes out, 20 milliseconds once all was silent for 4 s (Ward-Beck-Audio-Tap#38).
-    // Why: with nothing routed the matrix mixed silence 200 times a second, 4-7 % of one core on an idle Tap.
-    let mut pace = wbs_rackio::pace::Pace::new(Instant::now(), Duration::from_millis(5), wbs_rackio::pace::MIXER_REST);
-    let mut wait = Duration::from_millis(5);
-    loop {
-        std::thread::sleep(wait);
-        wait = pace.after(false, Instant::now());
-        // A pass is due each 5 milliseconds; one 50 milliseconds late has lost its margin (docs/ELASTIC-DSP.md step 1).
-        dropouts.tick(Duration::from_millis(50));
-        // Asleep (#36: nothing needs the Tap): wait here, then start from now, with each receiver at its head.
-        if wbs_rackio::demand::wait_awake() {
-            dropouts.rest();
-            clock = Instant::now();
-            for input in inputs.iter_mut().chain(router.iter_mut()).chain(endpoints.iter_mut()) {
-                input.restart();
-            }
-        }
-        // Open the receivers again when they change, and each second. The state lock is held only to take the wanted
-        // receivers and to give back the labels and errors: to open one reads files and may wait, and the GET reply and
-        // the endpoints must not wait behind it (WBSps.ca-Site-building-tools#42).
-        let wanted = {
-            let mut coms = lock(state());
-            (coms.dirty || tries.elapsed() >= Duration::from_secs(1)).then(|| {
-                if coms.dirty {
-                    pace.wake(Instant::now()); // a change by the user runs at the short pace at once
-                }
-                coms.dirty = false;
-                coms.receivers.clone()
-            })
-        };
-        if let Some(receivers) = wanted {
-            tries = Instant::now();
-            let mut errors = Vec::new();
-            // (slot, the source that it was opened for, label)
-            let mut labels = Vec::new();
-            for (place, slot) in RECEIVER_SLOTS.iter().enumerate() {
-                // A panel's receiver is its endpoint's (endpoint.rs).
-                if slots.iter().any(|other| other == slot) {
-                    continue;
-                }
-                let want = receivers.get(*slot).cloned().unwrap_or_default();
-                let input = &mut inputs[place];
-                if input.source != want {
-                    *input = ReceiverInput { name: slot.to_string(), source: want.clone(), ..ReceiverInput::default() };
-                }
-                if let Some(device) = want.strip_prefix("hw:") {
-                    // Opened by a helper thread: this thread never waits for it.
-                    input.want_sound_card(device);
-                    if !input.card_refusal.is_empty() {
-                        errors.push(input.card_refusal.clone());
-                    }
-                    labels.push((*slot, want.clone(), input.card_label.clone()));
-                } else if !want.is_empty() && input.reader.is_none() {
-                    match Reader::open(&want) {
-                        Some(reader) => {
-                            if reader.rate() != RATE {
-                                errors.push(format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()));
-                            }
-                            labels.push((*slot, want.clone(), reader.label()));
-                            input.reader = Some(reader);
-                            input.restart();
-                        }
-                        None => errors.push(format!("{slot}: {want} not found")),
-                    }
-                }
-            }
-            {
-                let mut coms = lock(state());
-                coms.errors = errors;
-                // Only for a receiver that still wants that source: a change meanwhile removed its label.
-                for (slot, source, label) in labels {
-                    if coms.receivers.get(slot) == Some(&source) {
-                        coms.labels.insert(slot.to_string(), label);
-                    }
-                }
-            }
-            // The router and endpoint returns not open yet: at most REOPENS of them a second, in turn. Why: an
-            // asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
-            // MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
-            const REOPENS: usize = 2;
-            let missing: Vec<usize> = router.iter().chain(endpoints.iter()).enumerate().filter(|(_, input)| input.reader.is_none()).map(|(index, _)| index).collect();
-            if !missing.is_empty() {
-                let start = missing.iter().position(|&index| index >= cursor).unwrap_or(0);
-                for slot in 0..REOPENS.min(missing.len()) {
-                    let index = missing[(start + slot) % missing.len()];
-                    cursor = index + 1;
-                    let input = if index < router.len() { &mut router[index] } else { &mut endpoints[index - router.len()] };
-                    if let Some(reader) = Reader::open(&input.source) {
-                        input.reader = Some(reader);
-                        input.restart();
-                    }
-                }
-            }
-        }
-        let sample_count = ((clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAX_BLOCK);
-        if sample_count == 0 {
-            continue;
-        }
-        clock += Duration::from_secs_f64(sample_count as f64 / RATE as f64);
-        // One block of each receiver: the IFB programs stereo, the others mono.
-        for (place, (input, block)) in inputs.iter_mut().zip(receiver_blocks.iter_mut()).enumerate() {
-            input.take_into(sample_count, ifb_receivers.contains(&place), block);
-        }
-        for (input, block) in router.iter_mut().zip(router_blocks.iter_mut()) {
-            input.take_into(sample_count, false, block);
-        }
-        // Each panel's receive, as its endpoint made it (A/B failover, a turret's chain: endpoint.rs).
-        for (input, block) in endpoints.iter_mut().zip(endpoint_blocks.iter_mut()) {
-            input.take_into(sample_count, false, block);
-        }
-        let mut coms = lock(state());
-        // The microphone of each turret: its own receive is heard only while `MIC ON` is latched or TALKBACK held.
-        let mut microphone_heard = false;
-        for turret_index in 0..LINES {
-            let block = &mut endpoint_blocks[2 * LINES + turret_index][0];
-            if !coms.turrets[turret_index].open() { block.fill(0.0); }
-            microphone_heard |= peak(block) > wbs_rackio::pace::QUIET;
-            wbs_mxl::write_planar(&microphone_outputs[turret_index], std::slice::from_ref(block));
-        }
-        // The M451: the keyed microphones, the compressor, the level and the slate.
+/// The M451: the keyed microphones through the compressor, the level and the slate, and the talk block that it makes.
+struct Talk {
+    block: Vec<f64>,
+    /// The envelope of the compressor and the phase of the slate tone, kept from pass to pass.
+    envelope: f64,
+    phase: f64,
+    attack: f64,
+    release: f64,
+}
+
+impl Talk {
+    /// Makes the M451 at rest.
+    fn new() -> Talk {
+        Talk { block: Vec::new(), envelope: 0.0, phase: 0.0, attack: 1.0 - (-1.0 / (0.001 * RATE as f64)).exp(), release: 1.0 - (-1.0 / (1.0 * RATE as f64)).exp() }
+    }
+
+    /// Makes `sample_count` samples of talk from the `operator` and `producer` microphones whose keys are held, and the
+    /// slate. Tells the state the gain reduction.
+    fn run(&mut self, coms: &mut Coms, operator: &[f64], producer: &[f64], sample_count: usize) {
         let (threshold, level) = (coms.threshold_decibels, linear_gain(coms.level_decibels));
-        talk.clear();
-        talk.resize(sample_count, 0.0);
-        silent.clear();
-        silent.resize(sample_count, 0.0);
-        let (operator, producer) = (&receiver_blocks[receiver_index("op")][0], &receiver_blocks[receiver_index("prod")][0]);
+        self.block.clear();
+        self.block.resize(sample_count, 0.0);
         let mut most_reduction = 0.0f64;
         // No key held and no slate: the talk is silence, and the envelope only falls. Why: a log10 for each sample
         // of silence, 48,000 a second, on an idle Tap (Tap #38). The fall is the same as sample by sample.
         let keyed = coms.operator_talk || coms.producer_talk || coms.slate;
         if !keyed {
-            envelope *= (1.0 - release).powi(sample_count as i32);
+            self.envelope *= (1.0 - self.release).powi(sample_count as i32);
         }
         for sample_index in (0..sample_count).filter(|_| keyed) {
             let mut sample = 0.0;
             if coms.operator_talk { sample += operator[sample_index]; }
             if coms.producer_talk { sample += producer[sample_index]; }
             let magnitude = sample.abs();
-            envelope += (magnitude - envelope) * if magnitude > envelope { attack } else { release };
-            let over = 20.0 * envelope.max(1e-9).log10() - threshold;
+            self.envelope += (magnitude - self.envelope) * if magnitude > self.envelope { self.attack } else { self.release };
+            let over = 20.0 * self.envelope.max(1e-9).log10() - threshold;
             let reduction = if over > 0.0 { (over * (1.0 - 1.0 / 5.0)).min(30.0) } else { 0.0 };
             most_reduction = most_reduction.max(reduction);
             let mut output = sample * linear_gain(-reduction) * level;
             if coms.slate {
-                phase = (phase + SLATE_HERTZ / RATE as f64) % 1.0;
-                output += linear_gain(SLATE_DBFS) * (std::f64::consts::TAU * phase).sin();
+                self.phase = (self.phase + SLATE_HERTZ / RATE as f64) % 1.0;
+                output += linear_gain(SLATE_DBFS) * (std::f64::consts::TAU * self.phase).sin();
             }
-            talk[sample_index] = output;
+            self.block[sample_index] = output;
         }
         coms.gain_reduction_decibels = most_reduction;
-        // The sources in the order of SOURCES: TALK, PROGRAM, the 24 panels, the router's transmitters.
-        let program_receiver = receiver_index("program");
-        let source_of = |index: usize| -> &[f64] {
-            match index {
-                0 => &talk,
-                1 => &receiver_blocks[program_receiver][0],
-                index if index < 2 + 3 * LINES => &endpoint_blocks[index - 2][0],
-                index => &router_blocks[index - 2 - 3 * LINES][0],
-            }
-        };
-        for (index, name) in SOURCES.iter().enumerate() {
-            set_peak(&mut coms.source_peak, name, peak(source_of(index)));
+    }
+}
+
+/// The block of each source of the matrix, in the order of SOURCES: TALK, PROGRAM, the 24 panels, the router's
+/// transmitters.
+struct SourceBlocks<'a> {
+    talk: &'a [f64],
+    program: &'a [f64],
+    endpoints: &'a [[Vec<f64>; 2]],
+    router: &'a [[Vec<f64>; 2]],
+}
+
+impl<'a> SourceBlocks<'a> {
+    /// Gives the block of source `index` of SOURCES.
+    fn get(&self, index: usize) -> &'a [f64] {
+        match index {
+            0 => self.talk,
+            1 => self.program,
+            index if index < 2 + 3 * LINES => &self.endpoints[index - 2][0],
+            index => &self.router[index - 2 - 3 * LINES][0],
         }
+    }
+
+    /// Sets the meter of each source.
+    fn meter(&self, coms: &mut Coms) {
+        for (index, name) in SOURCES.iter().enumerate() {
+            set_peak(&mut coms.source_peak, name, peak(self.get(index)));
+        }
+    }
+}
+
+impl Inputs {
+    /// Starts each receiver from its head. Why: what came while the Tap slept is old audio.
+    fn restart(&mut self) {
+        for input in self.receivers.iter_mut().chain(self.router.iter_mut()).chain(self.endpoints.iter_mut()) {
+            input.restart();
+        }
+    }
+
+    /// Takes the `wanted` sources and opens what is not open. The errors and the labels go to the state.
+    fn open_receivers(&mut self, wanted: &BTreeMap<String, String>) {
+        let mut errors = Vec::new();
+        // (slot, the source that it was opened for, label)
+        let mut labels = Vec::new();
+        for (place, slot) in RECEIVER_SLOTS.iter().enumerate() {
+            // A panel's receiver is its endpoint's (endpoint.rs).
+            if self.slots.iter().any(|other| other == slot) {
+                continue;
+            }
+            let want = wanted.get(*slot).cloned().unwrap_or_default();
+            let input = &mut self.receivers[place];
+            if input.source != want {
+                *input = ReceiverInput { name: slot.to_string(), source: want.clone(), ..ReceiverInput::default() };
+            }
+            let label = open_receiver(input, slot, &want, &mut errors);
+            labels.extend(label.map(|label| (*slot, want, label)));
+        }
+        let mut coms = lock(state());
+        coms.errors = errors;
+        // Only for a receiver that still wants that source: a change meanwhile removed its label.
+        for (slot, source, label) in labels {
+            if coms.receivers.get(slot) == Some(&source) {
+                coms.labels.insert(slot.to_string(), label);
+            }
+        }
+    }
+
+    /// Tries to open the router and endpoint returns that are not open: at most REOPENS of them a second, in turn from
+    /// `cursor`.
+    ///
+    /// Why: an asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
+    /// MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
+    fn reopen_returns(&mut self, cursor: &mut usize) {
+        const REOPENS: usize = 2;
+        let missing: Vec<usize> = self.router.iter().chain(self.endpoints.iter()).enumerate().filter(|(_, input)| input.reader.is_none()).map(|(index, _)| index).collect();
+        if missing.is_empty() {
+            return;
+        }
+        let start = missing.iter().position(|&index| index >= *cursor).unwrap_or(0);
+        for slot in 0..REOPENS.min(missing.len()) {
+            let index = missing[(start + slot) % missing.len()];
+            *cursor = index + 1;
+            let input = if index < self.router.len() { &mut self.router[index] } else { &mut self.endpoints[index - self.router.len()] };
+            if let Some(reader) = Reader::open(&input.source) {
+                input.reader = Some(reader);
+                input.restart();
+            }
+        }
+    }
+
+    /// Reads one block of `sample_count` samples of each receiver: the IFB programs stereo, the others mono.
+    fn take_blocks(&mut self, sample_count: usize) {
+        for (place, (input, block)) in self.receivers.iter_mut().zip(self.receiver_blocks.iter_mut()).enumerate() {
+            input.take_into(sample_count, self.ifb_receivers.contains(&place), block);
+        }
+        for (input, block) in self.router.iter_mut().zip(self.router_blocks.iter_mut()) {
+            input.take_into(sample_count, false, block);
+        }
+        // Each panel's receive, as its endpoint made it (A/B failover, a turret's chain: endpoint.rs).
+        for (input, block) in self.endpoints.iter_mut().zip(self.endpoint_blocks.iter_mut()) {
+            input.take_into(sample_count, false, block);
+        }
+    }
+
+    /// Writes the microphone of each announcer: its own receive is heard only while `MIC ON` is latched or TALKBACK
+    /// held. Tells if one carries sound.
+    fn write_microphones(&mut self, coms: &Coms, outputs: &[Arc<MxlFlow>]) -> bool {
+        let mut microphone_heard = false;
+        for turret_index in 0..LINES {
+            let block = &mut self.endpoint_blocks[2 * LINES + turret_index][0];
+            if !coms.turrets[turret_index].open() { block.fill(0.0); }
+            microphone_heard |= peak(block) > wbs_rackio::pace::QUIET;
+            wbs_mxl::write_planar(&outputs[turret_index], std::slice::from_ref(block));
+        }
+        microphone_heard
+    }
+}
+
+/// Opens one receiver for `want`, when it is not open, and adds what is wrong to `errors`. Gives the label to keep.
+fn open_receiver(input: &mut ReceiverInput, slot: &str, want: &str, errors: &mut Vec<String>) -> Option<String> {
+    if let Some(device) = want.strip_prefix("hw:") {
+        // Opened by a helper thread: this thread never waits for it.
+        input.want_sound_card(device);
+        if !input.card_refusal.is_empty() {
+            errors.push(input.card_refusal.clone());
+        }
+        return Some(input.card_label.clone());
+    }
+    if want.is_empty() || input.reader.is_some() {
+        return None;
+    }
+    let Some(reader) = Reader::open(want) else {
+        errors.push(format!("{slot}: {want} not found"));
+        return None;
+    };
+    if reader.rate() != RATE {
+        errors.push(format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()));
+    }
+    let label = reader.label();
+    input.reader = Some(reader);
+    input.restart();
+    Some(label)
+}
+
+/// The blocks that the mix makes, kept from pass to pass (no allocation per pass: docs/ELASTIC-DSP.md R4).
+struct Buses {
+    silent: Vec<f64>,
+    mix: Vec<Vec<f64>>,
+    party: Vec<f64>,
+    turret_block: [Vec<f64>; 3],
+    ifb_block: [Vec<f64>; 2],
+}
+
+impl Buses {
+    /// Makes the empty blocks.
+    fn new() -> Buses {
+        Buses { silent: Vec::new(), mix: DESTINATIONS.iter().map(|_| Vec::new()).collect(), party: Vec::new(), turret_block: [Vec::new(), Vec::new(), Vec::new()], ifb_block: [Vec::new(), Vec::new()] }
+    }
+
+    /// Mixes the matrix, sets the meter of each destination and writes its flow.
+    fn run_matrix(&mut self, coms: &mut Coms, sources: &SourceBlocks, inputs: &Inputs, outputs: &[Option<Arc<MxlFlow>>], sample_count: usize) {
+        self.silent.clear();
+        self.silent.resize(sample_count, 0.0);
         // The own CUE input of a line or panel, when it has one, in place of PROGRAM.
         let cue = |destination: usize| -> Option<&[f64]> {
-            let (cue, place) = cue_receivers[destination].as_ref()?;
-            coms.receivers.get(cue).is_some_and(|flow| !flow.is_empty()).then(|| receiver_blocks[*place][0].as_slice())
+            let (cue, place) = inputs.cue_receivers[destination].as_ref()?;
+            coms.receivers.get(cue).is_some_and(|flow| !flow.is_empty()).then(|| inputs.receiver_blocks[*place][0].as_slice())
         };
-        mix_into(&coms, &source_of, &cue, sample_count, &mut mix, &mut party);
+        mix_into(coms, &|index| sources.get(index), &cue, sample_count, &mut self.mix, &mut self.party);
         for (place, destination) in DESTINATIONS.iter().enumerate() {
-            set_peak(&mut coms.destination_peak, destination, peak(&mix[place]));
+            set_peak(&mut coms.destination_peak, destination, peak(&self.mix[place]));
             if let Some(output) = &outputs[place] {
-                wbs_mxl::write_planar(output, std::slice::from_ref(&mix[place]));
+                wbs_mxl::write_planar(output, std::slice::from_ref(&self.mix[place]));
             }
         }
-        // Each turret hears its own `STN n` mix: the speaker and the two headset sides at their levels. The speaker is
-        // dimmed while the turret's patched microphone is open (COMS#3, turret.rs).
-        for (turret_index, output) in turret_outputs.iter().enumerate() {
-            let patched = coms.receivers.get(&turret_slots[turret_index]).is_some_and(|flow| !flow.is_empty());
-            turret_into(&mut coms.turrets[turret_index], &mix[turret_destination + turret_index], patched, &mut turret_block);
-            coms.turrets[turret_index].peak = turret_block.iter().map(|channel| peak(channel)).fold(0.0, f64::max);
-            wbs_mxl::write_planar(output, &turret_block);
-        }
-        // The IFBs: each input of the order is a gate that is open while it talks. The first open input is heard over
-        // the program, and the program goes down while one is open.
-        let (down, up) = (1.0 / (0.01 * RATE as f64), 1.0 / (0.5 * RATE as f64));
-        for (ifb_index, place) in return_receivers.iter().enumerate() { coms.return_peak[ifb_index] = peak(&receiver_blocks[*place][0]); }
-        for ifb_index in 0..IFBS {
-            let low = linear_gain(coms.ifb[ifb_index].depth_decibels);
-            let signals: [&[f64]; IFB_ORDER] = std::array::from_fn(|slot| {
-                let input = coms.ifb[ifb_index].order[slot].as_str();
-                if IFB_BUSES.contains(&input) {
-                    mix[destination_index(input)].as_slice()
-                } else {
-                    SOURCES.iter().position(|source| *source == input).map_or(silent.as_slice(), &source_of)
-                }
-            });
-            let hot: [bool; IFB_ORDER] = std::array::from_fn(|slot| peak(signals[slot]) > linear_gain(IFB_KEY_DBFS));
-            let ifb = &mut coms.ifb[ifb_index];
-            for slot in 0..IFB_ORDER {
-                ifb.hold[slot] = if hot[slot] && !ifb.order[slot].is_empty() { IFB_HOLD_SECONDS * RATE as f64 } else { (ifb.hold[slot] - sample_count as f64).max(0.0) };
-            }
-            ifb.live = (0..IFB_ORDER).find(|slot| ifb.hold[*slot] > 0.0);
-            let talk: &[f64] = ifb.live.map(|slot| signals[slot]).unwrap_or(&silent);
-            // The matrix's own crosspoints into this IFB are always heard. The program goes down while they talk.
-            let direct = &mix[ifb_destinations[ifb_index]];
-            let target = if ifb.live.is_some() || peak(direct) > linear_gain(IFB_KEY_DBFS) { low } else { 1.0 };
-            let ifb_program = &receiver_blocks[ifb_receivers[ifb_index]];
-            for block in ifb_block.iter_mut() {
-                block.clear();
-                block.resize(sample_count, 0.0);
-            }
-            for sample_index in 0..sample_count {
-                ifb.program_gain = if ifb.program_gain > target { (ifb.program_gain - down).max(target) } else { (ifb.program_gain + up).min(target) };
-                for channel in 0..2 {
-                    ifb_block[channel][sample_index] = ifb_program[channel][sample_index] * ifb.program_gain + talk[sample_index] + direct[sample_index];
-                }
-            }
-            coms.ifb_peak[ifb_index] = peak(&ifb_block[0]).max(peak(&ifb_block[1]));
-            wbs_mxl::write_planar(&ifb_outputs[ifb_index], &ifb_block);
-        }
-        // Sound out (a destination, an IFB, an announcer's microphone) or a slate keeps the short pace; the next sleep
-        // follows it. Why outputs only: a source that no crosspoint takes (a tone on a router transmitter) is no work.
-        let quiet = wbs_rackio::pace::QUIET;
-        let heard = coms.slate || microphone_heard || mix.iter().any(|block| peak(block) > quiet) || coms.ifb_peak.iter().any(|peak_level| *peak_level > quiet);
-        wait = pace.after(heard, Instant::now());
     }
+
+    /// Writes each turret: it hears its own `STN n` mix, the speaker and the two headset sides at their levels. The
+    /// speaker is dimmed while the turret's patched microphone is open (COMS#3, turret.rs).
+    fn run_turrets(&mut self, coms: &mut Coms, inputs: &Inputs, outputs: &[Arc<MxlFlow>]) {
+        for (turret_index, output) in outputs.iter().enumerate() {
+            let patched = coms.receivers.get(&inputs.turret_slots[turret_index]).is_some_and(|flow| !flow.is_empty());
+            turret_into(&mut coms.turrets[turret_index], &self.mix[inputs.turret_destination + turret_index], patched, &mut self.turret_block);
+            coms.turrets[turret_index].peak = self.turret_block.iter().map(|channel| peak(channel)).fold(0.0, f64::max);
+            wbs_mxl::write_planar(output, &self.turret_block);
+        }
+    }
+
+    /// Runs the IFBs: each input of the order is a gate that is open while it talks. The first open input is heard over
+    /// the program, and the program goes down while one is open.
+    fn run_ifbs(&mut self, coms: &mut Coms, sources: &SourceBlocks, inputs: &Inputs, outputs: &[Arc<MxlFlow>], sample_count: usize) {
+        for (ifb_index, place) in inputs.return_receivers.iter().enumerate() { coms.return_peak[ifb_index] = peak(&inputs.receiver_blocks[*place][0]); }
+        for ifb_index in 0..IFBS {
+            let ifb = &mut coms.ifb[ifb_index];
+            let low = linear_gain(ifb.depth_decibels);
+            let signals = ifb_signals(ifb, &self.mix, &self.silent, sources);
+            gate_ifb(ifb, &signals, sample_count);
+            let talk: &[f64] = ifb.live.map(|slot| signals[slot]).unwrap_or(&self.silent);
+            // The matrix's own crosspoints into this IFB are always heard. The program goes down while they talk.
+            let direct = &self.mix[inputs.ifb_destinations[ifb_index]];
+            let target = if ifb.live.is_some() || peak(direct) > linear_gain(IFB_KEY_DBFS) { low } else { 1.0 };
+            let program = &inputs.receiver_blocks[inputs.ifb_receivers[ifb_index]];
+            duck_into(ifb, program, [talk, direct], target, sample_count, &mut self.ifb_block);
+            coms.ifb_peak[ifb_index] = peak(&self.ifb_block[0]).max(peak(&self.ifb_block[1]));
+            wbs_mxl::write_planar(&outputs[ifb_index], &self.ifb_block);
+        }
+    }
+
+    /// Tells if a destination carries sound.
+    fn heard(&self) -> bool {
+        self.mix.iter().any(|block| peak(block) > wbs_rackio::pace::QUIET)
+    }
+}
+
+/// Gives the block of each input of an IFB's interrupt order: a talk bus, the party bus, a source, or silence.
+fn ifb_signals<'a>(ifb: &Ifb, mix: &'a [Vec<f64>], silent: &'a [f64], sources: &SourceBlocks<'a>) -> [&'a [f64]; IFB_ORDER] {
+    std::array::from_fn(|slot| {
+        let input = ifb.order[slot].as_str();
+        if IFB_BUSES.contains(&input) {
+            mix[destination_index(input)].as_slice()
+        } else {
+            SOURCES.iter().position(|source| *source == input).map_or(silent, |index| sources.get(index))
+        }
+    })
+}
+
+/// Holds open each gate of an IFB whose input talks, and picks the first open one.
+fn gate_ifb(ifb: &mut Ifb, signals: &[&[f64]; IFB_ORDER], sample_count: usize) {
+    let hot: [bool; IFB_ORDER] = std::array::from_fn(|slot| peak(signals[slot]) > linear_gain(IFB_KEY_DBFS));
+    for slot in 0..IFB_ORDER {
+        ifb.hold[slot] = if hot[slot] && !ifb.order[slot].is_empty() { IFB_HOLD_SECONDS * RATE as f64 } else { (ifb.hold[slot] - sample_count as f64).max(0.0) };
+    }
+    ifb.live = (0..IFB_ORDER).find(|slot| ifb.hold[*slot] > 0.0);
+}
+
+/// Makes the two channels of an IFB send: the program on its ramp towards `target`, plus the talk and the direct mix.
+fn duck_into(ifb: &mut Ifb, program: &[Vec<f64>; 2], [talk, direct]: [&[f64]; 2], target: f64, sample_count: usize, out: &mut [Vec<f64>; 2]) {
+    let (down, up) = (1.0 / (0.01 * RATE as f64), 1.0 / (0.5 * RATE as f64));
+    for block in out.iter_mut() {
+        block.clear();
+        block.resize(sample_count, 0.0);
+    }
+    for sample_index in 0..sample_count {
+        ifb.program_gain = if ifb.program_gain > target { (ifb.program_gain - down).max(target) } else { (ifb.program_gain + up).min(target) };
+        for channel in 0..2 {
+            out[channel][sample_index] = program[channel][sample_index] * ifb.program_gain + talk[sample_index] + direct[sample_index];
+        }
+    }
+}
+
+/// What the engine's thread keeps from one pass to the next.
+///
+/// Why: `pass` (wbs_rackio `BlockWorker`) does one block and comes back, so a test can drive the mix one pass at a time.
+struct Mixer {
+    outputs: Outputs,
+    inputs: Inputs,
+    talk: Talk,
+    buses: Buses,
+    dropouts: &'static wbs_rackio::dropouts::Counts,
+    /// The time up to which the blocks are made.
+    clock: Instant,
+    /// Opens the receivers again each second.
+    tries: Every,
+    /// The next router / endpoint return to try to open (see `Inputs::reopen_returns`).
+    cursor: usize,
+    /// The pace: 5 milliseconds while sound comes in or goes out, 20 milliseconds once all was silent for 4 s
+    /// (Ward-Beck-Audio-Tap#38). Why: with nothing routed the matrix mixed silence 200 times a second, 4-7 % of one core on
+    /// an idle Tap.
+    pace: Pace,
+    /// The wait that the last look at the pace gave.
+    wait: Duration,
+}
+
+impl Mixer {
+    /// Opens the output flows and makes every receiver, none of them open yet.
+    fn new() -> Mixer {
+        let outputs = open_outputs();
+        wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
+        Mixer {
+            outputs,
+            inputs: Inputs::new(),
+            talk: Talk::new(),
+            buses: Buses::new(),
+            dropouts: wbs_rackio::dropouts::counter("coms"),
+            clock: Instant::now(),
+            tries: Every::new(Duration::from_secs(1)),
+            cursor: 0,
+            pace: Pace::new(Instant::now(), Duration::from_millis(5), wbs_rackio::pace::MIXER_REST),
+            wait: Duration::from_millis(5),
+        }
+    }
+
+    /// Opens the receivers again when they change, and each second. The state lock is held only to take the wanted
+    /// receivers and to give back the labels and errors: to open one reads files and may wait, and the GET reply and
+    /// the endpoints must not wait behind it (WBSps.ca-Site-building-tools#42).
+    fn reopen(&mut self) {
+        let wanted = {
+            let mut coms = lock(state());
+            if coms.dirty {
+                self.pace.wake(Instant::now()); // a change by the user runs at the short pace at once
+                self.tries.now();
+                coms.dirty = false;
+            }
+            self.tries.due(Instant::now()).then(|| coms.receivers.clone())
+        };
+        if let Some(receivers) = wanted {
+            self.inputs.open_receivers(&receivers);
+            self.inputs.reopen_returns(&mut self.cursor);
+        }
+    }
+
+    /// Mixes one block of `sample_count` samples from the blocks that were read, and writes every output. Tells if
+    /// something is heard.
+    ///
+    /// Sound out (a destination, an IFB, an announcer's microphone) or a slate keeps the short pace. Why outputs only: a
+    /// source that no crosspoint takes (a tone on a router transmitter) is no work.
+    fn mix_and_write(&mut self, sample_count: usize) -> bool {
+        let mut coms = lock(state());
+        let microphone_heard = self.inputs.write_microphones(&coms, &self.outputs.microphones);
+        let blocks = &self.inputs.receiver_blocks;
+        self.talk.run(&mut coms, &blocks[receiver_index("op")][0], &blocks[receiver_index("prod")][0], sample_count);
+        let sources = SourceBlocks { talk: &self.talk.block, program: &blocks[receiver_index("program")][0], endpoints: &self.inputs.endpoint_blocks, router: &self.inputs.router_blocks };
+        sources.meter(&mut coms);
+        self.buses.run_matrix(&mut coms, &sources, &self.inputs, &self.outputs.destinations, sample_count);
+        self.buses.run_turrets(&mut coms, &self.inputs, &self.outputs.turrets);
+        self.buses.run_ifbs(&mut coms, &sources, &self.inputs, &self.outputs.ifb_sends, sample_count);
+        coms.slate || microphone_heard || self.buses.heard() || coms.ifb_peak.iter().any(|peak_level| *peak_level > wbs_rackio::pace::QUIET)
+    }
+}
+
+impl BlockWorker for Mixer {
+    /// Starts from now, with each receiver at its head. Why: what came while the Tap slept is old audio.
+    fn resume(&mut self) {
+        self.dropouts.rest();
+        self.clock = Instant::now();
+        self.inputs.restart();
+    }
+
+    /// Looks at the pace and the deadline, waits while the Tap sleeps, and opens the receivers again when due.
+    ///
+    /// Why the demand wait is here and not in the shared loop (`SLEEPS_WITH_THE_TAP`): it comes after the look at the
+    /// pace and the dropout count of the pass, as it always did here.
+    fn rewire(&mut self) {
+        self.wait = self.pace.after(false, Instant::now());
+        // A pass is due each 5 milliseconds; one 50 milliseconds late has lost its margin (docs/ELASTIC-DSP.md step 1).
+        self.dropouts.tick(Duration::from_millis(50));
+        // Asleep (#36: nothing needs the Tap): wait here.
+        if wbs_rackio::demand::wait_awake() {
+            self.resume();
+        }
+        self.reopen();
+    }
+
+    /// Mixes the block that is due and writes every output. Gives the time to wait before the next pass.
+    fn mix_block(&mut self) -> Duration {
+        let sample_count = ((self.clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAX_BLOCK);
+        if sample_count == 0 {
+            return self.wait;
+        }
+        self.clock += Duration::from_secs_f64(sample_count as f64 / RATE as f64);
+        self.inputs.take_blocks(sample_count);
+        let heard = self.mix_and_write(sample_count);
+        self.wait = self.pace.after(heard, Instant::now());
+        self.wait
+    }
+}
+
+/// Runs the engine until the Tap stops, on this thread, in the loop that the audio workers share (wbs_rackio
+/// `block_loop`): each 5 milliseconds it takes the new samples of each receiver, mixes one block and writes each output.
+///
+/// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
+/// starts again from the head of each receiver.
+fn worker() {
+    block_loop::run(
+        || {
+            let mixer = Mixer::new();
+            std::thread::sleep(mixer.wait); // the first block is due one pass after the start
+            mixer
+        },
+        None,
+    );
 }
 
 /// Gives the place of receiver `slot` in `RECEIVER_SLOTS`. Why: the engine keeps its receivers in a vector in the order of `RECEIVER_SLOTS`.
@@ -504,4 +667,48 @@ pub(crate) fn mix_block(coms: &Coms, sources: &BTreeMap<&str, &Vec<f64>>, cues: 
     let (mut mix, mut party) = (Vec::new(), Vec::new());
     mix_into(coms, &source_by_index, &cue, sample_count, &mut mix, &mut party);
     DESTINATIONS.iter().copied().zip(mix).collect()
+}
+
+/// Drives the engine's `pass` with no thread and reads the samples that come out.
+#[cfg(test)]
+mod pass_tests {
+    use super::*;
+    use wbs_rackio::block_loop::BlockWorker;
+
+    /// Gives the last block of the largest size that was written into flow `id`.
+    fn last_block(id: &str) -> Vec<f32> {
+        let reader = Reader::open(id).expect("the flow is registered");
+        let head = reader.head().expect("the flow was written");
+        reader.read((head + reader.len() - MAX_BLOCK) % reader.len(), MAX_BLOCK).swap_remove(0)
+    }
+
+    /// The receive of announcer 8 comes out on its microphone flow sample by sample while `MIC ON` is latched, and as
+    /// silence when it is off.
+    #[test]
+    fn one_pass_carries_an_announcer_microphone_while_it_is_on() {
+        let home = engine();
+        let source = Arc::new(MxlFlow::new(&home.shm_base_dir(), &home.domain_id(), "coms-pass-input", "coms-pass-input", RATE, 1, 480_000, 256, "rack"));
+        source.set_clock_locked(false);
+        source.birth();
+        wbs_mxl::register_flow(source.clone());
+        let mut mixer = Mixer::new();
+        // The output gets its ring before the block that the test reads, as a reader's want would give it one.
+        let out = mixer.outputs.microphones[LINES - 1].clone();
+        out.set_clock_locked(false);
+        out.birth();
+        let endpoint = &mut mixer.inputs.endpoints[3 * LINES - 1];
+        endpoint.source = source.flow_id.clone();
+        endpoint.reader = Reader::open(&source.flow_id);
+        endpoint.restart();
+        let block: Vec<f64> = (0..MAX_BLOCK).map(|sample_index| sample_index as f64 / MAX_BLOCK as f64).collect();
+        for microphone_on in [true, false] {
+            lock(state()).turrets[LINES - 1].microphone_on = microphone_on;
+            wbs_mxl::write_planar(&source, std::slice::from_ref(&block));
+            mixer.clock = Instant::now() - Duration::from_secs(1); // one block of the largest size is due
+            mixer.pass();
+            let expected: Vec<f32> = block.iter().map(|sample| if microphone_on { *sample as f32 } else { 0.0 }).collect();
+            assert_eq!(last_block(&out.flow_id), expected, "MIC ON {microphone_on}");
+        }
+        lock(state()).turrets[LINES - 1].microphone_on = true;
+    }
 }
