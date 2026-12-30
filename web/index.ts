@@ -142,7 +142,7 @@ export class ComsView extends ComsApiView {
       return true;
     };
     this.element.addEventListener('keyup', (keyEvent) => { talkbackKey(keyEvent, false); });
-    this.element.addEventListener('keydown', (keyEvent) => { if (talkbackKey(keyEvent, true)) return; if ((keyEvent.key === 'Enter' || keyEvent.key === ' ') && (this.messages(keyEvent) || pressCaptions(keyEvent))) return; if (!onChain(keyEvent) && (keyEvent.key === 'Enter' || keyEvent.key === ' ') && !this.assign(keyEvent) && !this.order(keyEvent) && !this.pickInput(keyEvent)) this.rename(keyEvent); });
+    this.element.addEventListener('keydown', (keyEvent) => { if (talkbackKey(keyEvent, true)) return; const bridgeScreen = (keyEvent.target as HTMLElement).closest<HTMLElement>('[data-jitsi] .bw-screen'); if (bridgeScreen && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) { keyEvent.preventDefault(); bridgeScreen.click(); return; } if ((keyEvent.key === 'Enter' || keyEvent.key === ' ') && (this.messages(keyEvent) || pressCaptions(keyEvent))) return; if (!onChain(keyEvent) && (keyEvent.key === 'Enter' || keyEvent.key === ' ') && !this.assign(keyEvent) && !this.order(keyEvent) && !this.pickInput(keyEvent)) this.rename(keyEvent); });
     this.element.addEventListener('change', (changeEvent) => {
       if (onChain(changeEvent)) return;
       const select = (changeEvent.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');

@@ -17,12 +17,14 @@ import { others } from '../panels/receivers';
 import { knobOf } from './knobs';
 import { knobDragT, wheelT } from '../../../src/modules/knob-drag';
 import { ComsDialogsView } from './dialogs';
+import { meetingBridges, DAEMON } from '../../../src/modules/meeting-bridge';
 
 /** The keys, knobs and crosspoints: click, drag and wheel. Why: ComsView is made of layers, one job in each file. */
 export class ComsControlsView extends ComsDialogsView {
   /** Handles a click on a key, a crosspoint, a screw or a jump. Why: the keys and the matrix. */
   protected click(clickEvent: Event): void {
     if (receiverScrewClick(clickEvent)) return;
+    if (meetingBridges.some((bridge) => bridge.click(clickEvent.target as HTMLElement, DAEMON, () => this.render()))) return;
     // the super panel's LINE screen: the next line is the user's
     const superScreen = (clickEvent.target as HTMLElement).closest<HTMLElement>('[data-coms-super]');
     if (superScreen) { stepSuperLine(+(superScreen.dataset.comsSuper || 0)); this.render(); return; }

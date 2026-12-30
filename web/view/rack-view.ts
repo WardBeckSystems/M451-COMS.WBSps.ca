@@ -25,6 +25,7 @@ import { matrixModules } from '../panels/matrix-panel';
 import { ifbModules } from '../panels/ifb-panel';
 import { testModules } from '../panels/test-meters';
 import { jumpModule, microcomModule } from '../panels/rack-extras';
+import { meetingBridges } from '../../../src/modules/meeting-bridge';
 import { turretStations } from '../panels/turret-stations';
 import { ComsViewState } from './view-state';
 
@@ -77,7 +78,7 @@ export class ComsRackView extends ComsViewState {
       // the M451, its eight key modules and the M5040R (the way to the MATRIX is on it); a panel alone: the M451 and the way
       ...(supers.length ? supers : [this.slot(this.pick('op', 'OPERATOR MIC') + this.pick('prod', 'PRODUCER MIC'), 'M451', 'M451', 'Talkback', talkSide), jumpModule(2, 'MATRIX', 'To the Talk Crosspoints', 'MATRIX<br>→')]),
       // the MATRIX a rack of its own (two halves, five wide each), its way back on its right half
-      ...super2, matrix, matrix2, ...tests, mc3, ...turrets, ...panels, ...modular, ...captions]);
+      ...super2, matrix, matrix2, ...meetingBridges.map((bridge) => bridge.html()), ...tests, mc3, ...turrets, ...panels, ...modular, ...captions]);
     // the chains' own elements in their places (a new bay came with empty stand-ins)
     // patchRack keeps a chain in its place: it is marked as drawn from the stand-in's HTML (HyperText Markup Language) (rack-patch.ts markDrawn).
     this.element.querySelectorAll<HTMLElement>('.coms-chain').forEach((standIn) => {
