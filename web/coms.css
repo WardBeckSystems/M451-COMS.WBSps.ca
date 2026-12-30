@@ -212,7 +212,7 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-tally-tb { position: absolute; inset: 0; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 38% 32%, #fffbe0, #ffe23a 42%, #e0b400 78%, #9a7a00); }
 .coms-mod .coms-tally-tb.lit { opacity: 1; }
 .coms-mod .coms-tally:has(.coms-tally-tb.lit) { box-shadow: 0 0 0 calc(var(--u, 1px) * 1.6) #0c0d0e, 0 0 0 calc(var(--u, 1px) * 2.6) #6b6f73, 0 0 calc(var(--u, 1px) * 12) rgba(255, 220, 40, 0.8); }
-.coms-mod .coms-tally.coms-flick { animation: coms-flick 0.3s steps(1, end) infinite; }
+.coms-mod .coms-tally.coms-flick { animation: coms-flick 0.25s steps(1, end) infinite; }
 /* ───── the ANC receiver of a turret or a panel (web/anc-screen.ts): a long message screen, and the overlay that a touch
    opens over the module (the history, the group, the reply) ───── */
 .coms-mod .coms-anc { cursor: pointer; padding: 2px 4px; }
