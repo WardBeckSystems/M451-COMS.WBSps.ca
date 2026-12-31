@@ -23,7 +23,7 @@ export function turretStations(frame: Frame, state: Coms): string[] {
       `M7886.${turretNumber}`, 'M7886', `Announcer ${turretNumber}`,
       onPanel(intercomKeys(panelHtml({ id: `M7886.${turretNumber}` }, TURRET_PANEL, {
         mic_on: turret.mic, mic_off: !turret.mic, talkback: turret.talkback, spk_db: turret.spk_db, hs_l_db: turret.hs_l_db, hs_r_db: turret.hs_r_db, dim_db: turret.dim_db ?? -20,
-      })), turretExtra(turretNumber)), 4);
+      })), turretExtra(turretNumber, state.rx[`stn${turretNumber}` as ReceiverSlot])), 4);
     setFaceWidth(MODULE_WIDTH);
     // the TALLY beside it (M755): its big lamp and FLICK
     const tally = PANEL ? '' : frame.slot('', `M755.${turretNumber}`, 'M755', `Tally ${turretNumber}`, onPanel(intercomKeys(panelHtml({ id: `M755.${turretNumber}` }, TALLY_PANEL, { flick: false })), tallyExtra(turretNumber)));

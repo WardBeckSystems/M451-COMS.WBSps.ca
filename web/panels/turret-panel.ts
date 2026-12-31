@@ -9,6 +9,7 @@
 import { MODULE_WIDTH, lineKnob, knob, numbers, screenTall, box } from './panel-parts';
 import type { PanelItem, PanelKnob, Panel } from '../../../src/modules/insert-rack';
 import { names } from '../names';
+import { performerOfMicrophone } from '../../../Performers/web/store';
 import { timerCount } from '../../../src/app/timer-feed';
 import { c304Html } from '../../../src/app/captioner-feed';
 import { receiverHit } from './receivers';
@@ -51,10 +52,23 @@ export const TURRET_PANEL: Panel = {
   ],
 };
 /**
+ * Gives the turret's line of content credentials, C2PA (Coalition for Content Provenance and Authenticity), for its own
+ * microphone. A live signal carries no signature, so the line never says verified: with a source it says what the console
+ * states, not signed; with none, not verified.
+ */
+function credentials(turretNumber: number, name: string, source: { flow?: string; label?: string } | undefined): string {
+  const heard = source?.flow ? source.label || source.flow : '';
+  // the performer assigned to this microphone (PERFORMERS) is who is heard; else the turret's own name
+  const person = performerOfMicrophone(source?.flow ?? '')?.name || name;
+  const text = heard ? `C2PA NOT SIGNED: ${person || `TURRET ${turretNumber}`} - ${heard}` : 'C2PA NOT VERIFIED';
+  const title = heard ? `Content credentials: none. The console states: ${person || 'no name'}, microphone source ${heard}. Nothing is signed.` : 'Content credentials: none, and no microphone source is picked.';
+  return screenTall(4, 4.6, 136, -1.2, text, title, 34, 'red');
+}
+/**
  * Gives the extras of the turret: the grille, its name (yellow: a label of the user), its `RX` pick and the badge.
  * Why: onPanel adds them.
  */
-export const turretExtra = (turretNumber: number) => {
+export const turretExtra = (turretNumber: number, source?: { flow?: string; label?: string }) => {
   const name = names[`STN${turretNumber}`] ?? ''; // the turret's own name (not the line's, nor the M7880's)
   // TIMER A and TIMER B above the speaker, which is shorter for them; a piece of masking tape to the left of each
   // (user, 2026-12-21: "the speaker needs to be shorter and the timer A and Timer B need to be above it … to the left
@@ -72,6 +86,7 @@ export const turretExtra = (turretNumber: number) => {
     + receiverHit('STN', turretNumber, 138, 117.5, 152, 105)
     // The messages of the production, below HEADSET (user, 2026-12-16: "big long dot matrix").
     + ancScreen(`stn${turretNumber}`, box(4, 18.5, TURRET_WIDTH - 4, 6), 20)
+    + credentials(turretNumber, name, source)
     // A piece of masking tape four rows tall over the badge (user, 2026-12-10: "the turret needs a 4 row piece of tape
     // as well").
     + numbers(92, 54, 157, 23, [''], `STN${turretNumber}.tape`).replace('class="coms-nums"', 'class="coms-nums coms-nums4"')
