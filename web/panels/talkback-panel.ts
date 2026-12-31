@@ -10,6 +10,7 @@ import { knob, keyRow, rowScreen, screen, onPanel, intercomKeys } from './panel-
 import { type PanelKnob, type Panel, type PanelItem, panelHtml } from '../../../src/modules/insert-rack';
 import { BUSES } from '../names';
 import { coms, type Coms } from '../coms';
+import { withSignalType } from '../../../src/core/signal-types';
 
 /**
  * The heights of the M451. From the top: the user's own line (its name, `RX` / `TX`, TALK and CUE levels, NDI, CUE and its
@@ -45,10 +46,11 @@ const M451_PANEL: Panel = {
     ...M451_ROUTES.map((route): PanelItem => ({ kind: 'push', key: `to_${route}`, label: `TALK to ${route}`, at: M451_AT[route], diameter: 6.8, colour: route === 'ALL' ? 'white' : 'black' })),
   ],
 };
-/** The screens of the M451. Why: the names of its rows. */
-const M451_EXTRA = rowScreen('OPERATOR', M451_HEIGHT.operator) + rowScreen('PRODUCER', M451_HEIGHT.producer) + rowScreen('SLATE', M451_HEIGHT.slate)
-  + (['TB1', 'TB2', 'TB3', 'TB4'] as const).map((bus) => { const [left, height] = M451_AT[bus]; return screen(left + 4.2, height + 2.4, left + 13.6, height - 2.4, [bus], '', 3); }).join('')
-  + rowScreen('PARTY', M451_AT.PARTY[1]) + rowScreen('ALL', M451_AT.ALL[1]);
+/** The screens of the M451. Why: the names of its rows. Each declares its type, talkback (the web console, src/core/signal-types.ts). */
+const talkbackScreen = (markup: string): string => withSignalType(markup, 'talkback');
+const M451_EXTRA = talkbackScreen(rowScreen('OPERATOR', M451_HEIGHT.operator)) + talkbackScreen(rowScreen('PRODUCER', M451_HEIGHT.producer)) + talkbackScreen(rowScreen('SLATE', M451_HEIGHT.slate))
+  + (['TB1', 'TB2', 'TB3', 'TB4'] as const).map((bus) => { const [left, height] = M451_AT[bus]; return talkbackScreen(screen(left + 4.2, height + 2.4, left + 13.6, height - 2.4, [bus], '', 3)); }).join('')
+  + talkbackScreen(rowScreen('PARTY', M451_AT.PARTY[1])) + talkbackScreen(rowScreen('ALL', M451_AT.ALL[1]));
 /** Gives the face of the M451 with its keys lit from the state. Why: it stands alone, or beside the super panel's keys. */
 export function talkbackFace(state: Coms): string {
   return onPanel(intercomKeys(panelHtml({ id: 'M451' }, M451_PANEL, {
