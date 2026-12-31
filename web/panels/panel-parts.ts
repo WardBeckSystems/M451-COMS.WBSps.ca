@@ -115,7 +115,7 @@ export const tapes = tapeStore('xtm.coms');
  */
 export const numbers = (left: number, top: number, right: number, bottom: number, labels: string[], id = '', colour?: string) =>
   `<div class="coms-nums" style="${box(left, top, right, bottom)}">${labels.map((label, column) =>
-    maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { cls: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, colour: colour })).join('')}</div>`;
+    maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { className: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, colour: colour })).join('')}</div>`;
 /** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
 export const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, () => `${extra}</div>`); // a function: `$` in a name stays text
 /**
@@ -132,13 +132,13 @@ export const intercomKeys = (html: string, lower: (key: string) => boolean = () 
   });
 /** Gives a key with its name in a red window beside it and the lamp in the key. Why: the M451's rows. */
 export const keyRow = (key: string, label: string, height: number, colour: 'red' | 'white' | 'black', value?: number): PanelItem[] => [
-  { kind: 'push', key, label, at: [8, height], d: 7.5, colour: colour === 'white' ? 'white' : 'black', value },
+  { kind: 'push', key, label, at: [8, height], diameter: 7.5, colour: colour === 'white' ? 'white' : 'black', value },
 ];
 /** Gives the red name window of a key row. Why: the M451's rows. */
 export const rowScreen = (label: string, height: number) => screen(14, height + 2.6, 37.6, height - 2.6, [label], '', 8);
 /** Gives a level knob of a COMS face. Why: all COMS knobs have one look. */
 export const knob = (key: string, label: string, verticalPosition: number, minimum: number, maximum: number, scale: [number, string][], unit = 'dB'): PanelKnob => ({
-  kind: 'knob', key, label, at: [20.3, verticalPosition], d: 10, min: minimum, max: maximum, step: 0.5, unit, scale, fmt: (value) => `${decibelsText(value)} dB`,
+  kind: 'knob', key, label, at: [20.3, verticalPosition], diameter: 10, minimum: minimum, maximum: maximum, step: 0.5, unit, scale, fmt: (value) => `${decibelsText(value)} dB`,
 });
 /** Gives a send-level knob of a line (−∞ … +10 decibels). Why: the TALK and CUE levels, and the turret's levels. */
 export const lineKnob = (key: string, label: string, verticalPosition: number) => knob(key, label, verticalPosition, -60, 10, [[-60, '−∞'], [-20, '−20'], [0, '0'], [10, '+10']]);

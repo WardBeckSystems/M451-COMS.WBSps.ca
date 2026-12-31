@@ -38,7 +38,7 @@ const turretTapes = (turretNumber: number): [TapeStore, string][] => [
  */
 export const fedColour = (turretNumber: number, at: number): string | undefined => {
   let colour: string | undefined;
-  for (const [store, id] of turretTapes(turretNumber).slice(0, at)) if (store.col[id]) colour = store.col[id];
+  for (const [store, id] of turretTapes(turretNumber).slice(0, at)) if (store.colours[id]) colour = store.colours[id];
   return colour;
 };
 /**
@@ -65,8 +65,8 @@ const turretTaped = (face: InsertFace, turretNumber: number, at: number): Insert
   const facePanel = face.panel!, [store, id] = turretTapes(turretNumber)[at]!;
   return {
     ...face, tapes: store, tapeMaximum: 16,
-    panel: { ...facePanel, items: [...facePanel.items, { kind: 'html', key: 'tape', at: [facePanel.w / 2, inRowHeight(facePanel) + 9], w: facePanel.w - 8 }] },
-    html: (values) => ({ ...(face.html?.(values) ?? {}), tape: maskingTape(store, id, fed(turretNumber, at), { cls: 'ir-tape', colour: fedColour(turretNumber, at) }) }),
+    panel: { ...facePanel, items: [...facePanel.items, { kind: 'html', key: 'tape', at: [facePanel.width / 2, inRowHeight(facePanel) + 9], width: facePanel.width - 8 }] },
+    html: (values) => ({ ...(face.html?.(values) ?? {}), tape: maskingTape(store, id, fed(turretNumber, at), { className: 'ir-tape', colour: fedColour(turretNumber, at) }) }),
   };
 };
 /**

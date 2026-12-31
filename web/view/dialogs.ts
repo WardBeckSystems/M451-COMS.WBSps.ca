@@ -91,7 +91,7 @@ export class ComsDialogsView extends ComsPaintView {
     const what: Record<string, string> = { LINE: 'LINE', PNL: 'M7880 PANEL', STN: 'M7886 TURRET' };
     // an M7888's group name (SP<n>.<group>): its own title, no neighbour
     const groupMatch = /^SP(2?)M(\d+)\.(\d+)$/.exec(screenElement.dataset.comsName!);
-    const keyboardFor = (nameKey: string): DotKeyboard => ({ title: groupMatch ? `SUPER PANEL ${groupMatch[1] ? 2 : 1} GROUP ${+groupMatch[3]! * SUPER_MODULES + +groupMatch[2]!}` : `${what[kind] ?? kind} ${nameKey.slice(kind.length)}`, value: names[nameKey] ?? '', max: longest,
+    const keyboardFor = (nameKey: string): DotKeyboard => ({ title: groupMatch ? `SUPER PANEL ${groupMatch[1] ? 2 : 1} GROUP ${+groupMatch[3]! * SUPER_MODULES + +groupMatch[2]!}` : `${what[kind] ?? kind} ${nameKey.slice(kind.length)}`, value: names[nameKey] ?? '', maximum: longest,
       // T9 offers the names on the panels first: the lines' names and what they receive
       words: [...Object.values(names), ...Object.values(coms.state.rx).map((receiver) => receiver?.label ?? '')].filter(Boolean) as string[], done: (value) => { setName(nameKey, value); this.render(); },
       neighbour: (direction) => { if (groupMatch) return null; const neighbourNumber = +nameKey.slice(kind.length) + direction; return neighbourNumber >= 1 && neighbourNumber <= LINES.length ? keyboardFor(`${kind}${neighbourNumber}`) : null; } });

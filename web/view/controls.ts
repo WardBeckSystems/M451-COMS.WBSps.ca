@@ -15,7 +15,7 @@ import { setKeyPage, pageStep, keyPage } from '../keys';
 import { onNdi } from '../panels/line-cells';
 import { others } from '../panels/receivers';
 import { knobOf } from './knobs';
-import { knobDragT, wheelT } from '../../../src/modules/knob-drag';
+import { knobDragTravel, wheelTravel } from '../../../src/modules/knob-drag';
 import { ComsDialogsView } from './dialogs';
 import { meetingBridges, DAEMON } from '../../../src/modules/meeting-bridge';
 
@@ -148,7 +148,7 @@ export class ComsControlsView extends ComsDialogsView {
     const control = !crosspoint && knob ? knobOf(knob.dataset.irMod!, knob.dataset.irKey!) : null;
     if (knob && control) {
       // The drag law (src/modules/knob-drag.ts): up / down, 200 pixels for the sweep; a tap changes nothing.
-      knobDragT(pointerEvent, knob, control.panelKnob, toT(control.panelKnob, control.get()), (position) => { this.dragging = true; this.turn(knob, position); }, (moved) => { this.dragging = false; if (moved) this.render(); });
+      knobDragTravel(pointerEvent, knob, control.panelKnob, toT(control.panelKnob, control.get()), (position) => { this.dragging = true; this.turn(knob, position); }, (moved) => { this.dragging = false; if (moved) this.render(); });
       return;
     }
     const target = crosspoint;
@@ -185,7 +185,7 @@ export class ComsControlsView extends ComsDialogsView {
     wheelEvent.preventDefault();
     if (crosspoint) { this.nudge(crosspoint, wheelEvent.deltaY < 0 ? 1 : -1); return; }
     const control = knobOf(knob!.dataset.irMod!, knob!.dataset.irKey!);
-    const step = control ? wheelT(wheelEvent, control.panelKnob) : 0;
+    const step = control ? wheelTravel(wheelEvent, control.panelKnob) : 0;
     if (control && step) this.turn(knob!, toT(control.panelKnob, control.get()) + step);
   }
 }

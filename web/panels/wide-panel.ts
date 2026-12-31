@@ -30,14 +30,14 @@ const WIDE_HEIGHTS = { names: 73, up: 57, lower: 41, tape: 28 };
  * in one row. Why: a panel alone in its window.
  */
 export const widePanel = (panelNumber: number): Panel => ({
-  w: WIDE_WIDTH, top: 128, bottom: 4,
+  width: WIDE_WIDTH, top: 128, bottom: 4,
   items: [
     ...CELLS.flatMap((_, cellIndex): PanelItem[] => cellKeys('PNL', panelNumber, cellIndex, wideCellCentre(cellIndex), WIDE_HEIGHTS.up, WIDE_HEIGHTS.lower, 14.4)),
-    { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], d: 16 }, { kind: 'text', at: [26, 86.5], s: 'TALK', size: 3.6 },
-    { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], d: 16 }, { kind: 'text', at: [66, 86.5], s: 'CUE', size: 3.6 },
-    { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [36.4, 117.4], s: 'RX', size: 3.6 },
-    { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [76.4, 117.4], s: 'TX', size: 3.6 },
-    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], d: 15, colour: 'black' },
+    { ...lineKnob('talk_db', 'TALK LEVEL', 104), at: [26, 104], diameter: 16 }, { kind: 'text', at: [26, 86.5], text: 'TALK', size: 3.6 },
+    { ...lineKnob('cue_db', 'CUE LEVEL', 104), at: [66, 104], diameter: 16 }, { kind: 'text', at: [66, 86.5], text: 'CUE', size: 3.6 },
+    { kind: 'led', label: 'receiving', at: [43, 118], colour: 'green', meter: 'rx', size: 7 }, { kind: 'text', at: [36.4, 117.4], text: 'RX', size: 3.6 },
+    { kind: 'led', label: 'transmitting', at: [83, 118], colour: 'red', meter: 'tx', size: 7 }, { kind: 'text', at: [76.4, 117.4], text: 'TX', size: 3.6 },
+    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM (or its own CUE input) to this panel', at: [116, 100], diameter: 15, colour: 'black' },
   ],
 });
 /**

@@ -47,7 +47,7 @@ export class ComsApiView extends ComsControlsView {
     if (knobFound) {
       const body = moduleId === 'M451' ? { [key]: knobFound.get() } : moduleId.startsWith('M7886.') ? { stn: { n: +moduleId.slice(6), [key]: knobFound.get() } } : moduleId.startsWith('IFB') ? { ifb: { n: +moduleId.slice(3), depth_db: knobFound.get() } }
         : { xp: { src: key === 'talk_db' ? 'TALK' : 'PROGRAM', dst: `${moduleId.startsWith('M7880.') ? 'PNL' : 'LINE'}${moduleId.split('.')[1]}`, db: knobFound.get() } };
-      return post(knobFound.panelKnob.label, `${decibelsText(knobFound.get())} dB`, `${knobFound.panelKnob.min} … ${knobFound.panelKnob.max} dB`, body, moduleId === 'M451' ? key : moduleId.startsWith('M7886.') ? `stn[${+moduleId.slice(6) - 1}].${key}` : moduleId.startsWith('IFB') ? `ifb[${+moduleId.slice(3) - 1}].depth_db` : 'xp');
+      return post(knobFound.panelKnob.label, `${decibelsText(knobFound.get())} dB`, `${knobFound.panelKnob.minimum} … ${knobFound.panelKnob.maximum} dB`, body, moduleId === 'M451' ? key : moduleId.startsWith('M7886.') ? `stn[${+moduleId.slice(6) - 1}].${key}` : moduleId.startsWith('IFB') ? `ifb[${+moduleId.slice(3) - 1}].depth_db` : 'xp');
     }
     if (moduleId === 'M451') {
       if (key === 'to_ALL') return post('ALL', String(BUSES.every((bus) => coms.crosspoint('TALK', bus).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');

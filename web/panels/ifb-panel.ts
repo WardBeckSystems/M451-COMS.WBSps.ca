@@ -26,19 +26,19 @@ const orderHeight = (place: number) => 115 - place * 10;
  * far the program goes DOWN, and the INTERRUPT lamp. Why: the IFB face.
  */
 const IFB_PANEL: Panel = {
-  w: 40.64, top: 128, bottom: 4,
+  width: 40.64, top: 128, bottom: 4,
   items: [
-    { kind: 'text', at: [20.3, 124], s: 'INTERRUPT ORDER', size: 2 },
+    { kind: 'text', at: [20.3, 124], text: 'INTERRUPT ORDER', size: 2 },
     ...Array.from({ length: IFB_ORDER }, (_, place): PanelItem[] => [
-      { kind: 'text', at: [4.2, orderHeight(place) - 0.8], s: String(place + 1), size: 2.6 },
+      { kind: 'text', at: [4.2, orderHeight(place) - 0.8], text: String(place + 1), size: 2.6 },
       { kind: 'led', label: `gate ${place + 1} open`, at: [9.2, orderHeight(place)], colour: 'green', meter: `open${place}` },
     ]).flat(),
-    DEPTH, { kind: 'text', at: [20.3, 38.5], s: 'PROGRAM DOWN', size: 2.1 },
+    DEPTH, { kind: 'text', at: [20.3, 38.5], text: 'PROGRAM DOWN', size: 2.1 },
     // INTERRUPT is a big square lamp, like the M490's `CH ON` (user, 2026-12-04: "interrupt larger square with radius
     // button").
-    { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed', size: 11, square: true }, { kind: 'text', at: [20.3, 13.5], s: 'INTERRUPT', size: 2.1 },
+    { kind: 'led', label: 'interrupting', at: [20.3, 22], colour: 'amber', meter: 'keyed', size: 11, square: true }, { kind: 'text', at: [20.3, 13.5], text: 'INTERRUPT', size: 2.1 },
     // The RETURN (user, 2026-12-08: "Each IFB needs a return"): lit while the talkback of the talent comes back.
-    { kind: 'led', label: 'return', at: [35.5, 22], colour: 'green', meter: 'ret' }, { kind: 'text', at: [35.5, 17.5], s: 'RET', size: 1.8 },
+    { kind: 'led', label: 'return', at: [35.5, 22], colour: 'green', meter: 'ret' }, { kind: 'text', at: [35.5, 17.5], text: 'RET', size: 1.8 },
   ],
 };
 /**

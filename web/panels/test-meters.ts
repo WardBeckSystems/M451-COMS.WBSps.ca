@@ -23,8 +23,8 @@ const M467_VU = vuSize(40.64);
  * 2 again). Why: the TEST VU face.
  */
 const testPanel = (testModule: number): Panel => ({
-  w: 40.64, top: 128, bottom: 4,
-  items: TEST_COLUMNS.map((column, place): PanelItem => ({ kind: 'vu', at: [column, 116 - M467_VU[1] / 2], w: M467_VU[0], h: M467_VU[1], meter: `test${testModule * 2 + place}` })),
+  width: 40.64, top: 128, bottom: 4,
+  items: TEST_COLUMNS.map((column, place): PanelItem => ({ kind: 'vu', at: [column, 116 - M467_VU[1] / 2], width: M467_VU[0], height: M467_VU[1], meter: `test${testModule * 2 + place}` })),
 });
 /** Gives the screens of TEST VU module m: what each VU reads. Why: onPanel adds them. */
 const testExtra = (testModule: number) => TEST_COLUMNS.map((column, place) => {

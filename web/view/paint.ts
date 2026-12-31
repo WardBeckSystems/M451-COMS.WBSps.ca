@@ -13,7 +13,7 @@ import { testDbfs, testOn } from '../test-points';
 import { moveVane } from '../../../src/modules/insert-rack';
 import { onNdi } from '../panels/line-cells';
 import { IFB_ORDER } from '../panels/ifb-panel';
-import { putVar } from '../../../src/modules/visible-loop';
+import { putVariable } from '../../../src/modules/visible-loop';
 import { ComsRackView } from './rack-view';
 
 /** The lamps, bars, vanes and timer counts that follow the Audio Tap. Why: ComsView is made of layers, one job in each file. */
@@ -74,7 +74,7 @@ export class ComsPaintView extends ComsRackView {
       if (flickOn) element.style.animationDelay = `${-(Date.now() % 300)}ms`;
       element.classList.toggle('coms-flick', flickOn);
     }
-    const bar = (element: HTMLElement, decibels: number | undefined) => putVar(element, '--h', `${Math.max(0, Math.min(100, (((decibels ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
+    const bar = (element: HTMLElement, decibels: number | undefined) => putVariable(element, '--h', `${Math.max(0, Math.min(100, (((decibels ?? -120) + 60) / 60) * 100)).toFixed(0)}%`);
     for (const { element, key } of targets.sources) bar(element, state.src_dbfs[key]);
     for (const { element, key } of targets.destinations) bar(element, state.dst_dbfs[key]);
   }

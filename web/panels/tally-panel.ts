@@ -15,10 +15,10 @@ import { escapeMarkup } from '../../../src/core/escape-markup';
  * FLICK. Why: the user asked for a tally beside each turret.
  */
 export const TALLY_PANEL: Panel = {
-  w: MODULE_WIDTH, top: 128, bottom: 4,
+  width: MODULE_WIDTH, top: 128, bottom: 4,
   items: [
-    { kind: 'push', key: 'flick', label: 'FLICK: blink the tally light (while held)', at: [MODULE_WIDTH / 2, 40], d: 15, colour: 'black' },
-    { kind: 'text', at: [MODULE_WIDTH / 2, 28.5], s: 'FLICK', size: 3.4 },
+    { kind: 'push', key: 'flick', label: 'FLICK: blink the tally light (while held)', at: [MODULE_WIDTH / 2, 40], diameter: 15, colour: 'black' },
+    { kind: 'text', at: [MODULE_WIDTH / 2, 28.5], text: 'FLICK', size: 3.4 },
   ],
 };
 /**

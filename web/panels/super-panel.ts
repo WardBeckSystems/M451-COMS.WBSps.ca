@@ -75,10 +75,10 @@ const superCell = (keyModule: number, group: number, place: number) => (group * 
  */
 const superKeys = (lineNumber: number, cellIndex: number, centre: number, screenTop: number): PanelItem[] => {
   const upper = screenTop - SUPER_TALK_DROP, lower = screenTop - SUPER_LISTEN_DROP;
-  const wide = (item: PanelItem): PanelItem => ({ ...item, d: SUPER_KEY_HEIGHT, w: SUPER_KEY_WIDTH } as PanelItem);
+  const wide = (item: PanelItem): PanelItem => ({ ...item, diameter: SUPER_KEY_HEIGHT, width: SUPER_KEY_WIDTH } as PanelItem);
   if (cellIndex < CELLS.length || keyTarget(`LINE${lineNumber}`, cellIndex)) return cellKeys('LINE', lineNumber, cellIndex, centre, upper, lower, SUPER_KEY_HEIGHT).map(wide);
-  return [{ kind: 'push', key: `none_${cellIndex}`, label: `KEY ${cellIndex + 1}: not assigned`, at: [centre, upper], d: SUPER_KEY_HEIGHT, w: SUPER_KEY_WIDTH, colour: 'black' },
-    { kind: 'push', key: `none_${cellIndex}`, label: `KEY ${cellIndex + 1}: not assigned`, at: [centre, lower], d: SUPER_KEY_HEIGHT, w: SUPER_KEY_WIDTH, colour: 'black' }];
+  return [{ kind: 'push', key: `none_${cellIndex}`, label: `KEY ${cellIndex + 1}: not assigned`, at: [centre, upper], diameter: SUPER_KEY_HEIGHT, width: SUPER_KEY_WIDTH, colour: 'black' },
+    { kind: 'push', key: `none_${cellIndex}`, label: `KEY ${cellIndex + 1}: not assigned`, at: [centre, lower], diameter: SUPER_KEY_HEIGHT, width: SUPER_KEY_WIDTH, colour: 'black' }];
 };
 /** Gives what cell i of line n says on its red screen. */
 const superLabel = (lineNumber: number, cellIndex: number) => (cellIndex < CELLS.length || keyTarget(`LINE${lineNumber}`, cellIndex) ? cellLabel('LINE', lineNumber, cellIndex) : '-');
@@ -86,11 +86,11 @@ const superLabel = (lineNumber: number, cellIndex: number) => (cellIndex < CELLS
 const keyExpansionKeys = (lineNumber: number, keyModule: number, superPanel = 0): Panel => {
   const group = superGroup(keyModule, superPanel);
   return {
-    w: 40.64, top: 128, bottom: 4,
+    width: 40.64, top: 128, bottom: 4,
     items: [
       ...[0, 1, 2, 3, 4, 5].flatMap((place) => superKeys(lineNumber, superCell(keyModule, group, place), SUPER_COLUMNS[place % 2]!, SUPER_ROWS[Math.floor(place / 2)]!)),
-      { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [SUPER_RING_COLUMNS[0]!, SUPER_RING_HEIGHT], d: RING_DIAMETER, colour: 'black' },
-      { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [SUPER_RING_COLUMNS[1]!, SUPER_RING_HEIGHT], d: RING_DIAMETER, colour: 'black' },
+      { kind: 'push', key: 'page_back', label: 'BACK: the other group of keys', at: [SUPER_RING_COLUMNS[0]!, SUPER_RING_HEIGHT], diameter: RING_DIAMETER, colour: 'black' },
+      { kind: 'push', key: 'page_next', label: 'NEXT: the other group of keys', at: [SUPER_RING_COLUMNS[1]!, SUPER_RING_HEIGHT], diameter: RING_DIAMETER, colour: 'black' },
     ],
   };
 };
@@ -118,14 +118,14 @@ const keyExpansionKeysExtra = (lineNumber: number, keyModule: number, superPanel
 const talkbackLine = (lineNumber: number): Panel => {
   // the M494's own parts, each moved by its height in the M451
   const shift = (height: number) => (height > LAMP_HEIGHT - 1 ? M451_HEIGHT.lamp - LAMP_HEIGHT : height < CUE_HEIGHT + 1 ? M451_HEIGHT.cue - CUE_HEIGHT : M451_HEIGHT.knob - KNOB_HEIGHT);
-  return { w: 40.64, top: 128, bottom: 4, items: lineModulePanel(lineNumber).items.filter((item) => 'at' in item && item.at[1] >= 84).map((item) => ({ ...item, at: [(item as { at: [number, number] }).at[0], (item as { at: [number, number] }).at[1] + shift((item as { at: [number, number] }).at[1])] }) as PanelItem) };
+  return { width: 40.64, top: 128, bottom: 4, items: lineModulePanel(lineNumber).items.filter((item) => 'at' in item && item.at[1] >= 84).map((item) => ({ ...item, at: [(item as { at: [number, number] }).at[0], (item as { at: [number, number] }).at[1] + shift((item as { at: [number, number] }).at[1])] }) as PanelItem) };
 };
 /** Gives the screens of the user's line in the M451: the line's name and CUE, the LINE step screen. */
 const talkbackLineExtra = (lineNumber: number, superPanel = 0) => topExtra(lineNumber)
   + screen(2.5, M451_HEIGHT.line, 38.1, M451_HEIGHT.line - 4.6, [`LINE ${lineNumber}`], `Super panel ${superPanel + 1} is LINE ${lineNumber}'s (click: the next line)`, 8)
     .replace('class="coms-screen"', `class="coms-screen coms-pick" data-coms-super="${superPanel}" role="button" tabindex="0"`);
 /** The M5040R of the intercom: the log of every message over the way to the MATRIX. Why: the place that the M451 freed. */
-const ANC_LOG_PANEL: Panel = { w: 40.64, top: 128, bottom: 4, items: [] };
+const ANC_LOG_PANEL: Panel = { width: 40.64, top: 128, bottom: 4, items: [] };
 const ancLogExtra = () => ancLogHtml(box(1.2, 126.5, 39.44, 15))
   + `<button type="button" class="wbs-key coms-jump-key coms-jump-mini" data-coms-jump="${SUPER_PANELS + 1}" title="To the Talk Crosspoints">MATRIX →</button>`;
 /** Gives one super panel's modules: its talkback, eight key modules and the log. Why: two users have one each. */

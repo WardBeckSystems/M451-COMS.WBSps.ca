@@ -21,33 +21,33 @@ import { WBS_LOGO_PATH } from '../../../src/views/xtm/lib/wbs-logo';
  */
 export const TURRET_WIDTH = MODULE_WIDTH * 4;
 /** Gives a level knob along the foot of the turret. Why: SPEAKER and HEADSET L / R. */
-const TURRET_KNOB = (key: string, label: string, left: number): PanelItem => ({ ...lineKnob(key, label, 41), at: [left, 41], d: 14 });
+const TURRET_KNOB = (key: string, label: string, left: number): PanelItem => ({ ...lineKnob(key, label, 41), at: [left, 41], diameter: 14 });
 /**
  * The turret's SPEAKER DIM knob (−∞ … 0 decibels): how far the speaker goes down while its own microphone is open. Why: the speaker
  * must not feed the microphone (COMS#3, as a console's microphone-on dim). It is small, beside `MIC ON`.
  */
-export const TURRET_DIM = { ...knob('dim_db', 'SPEAKER DIM: the speaker goes down this much while the mic is open', 0, -60, 0, [[-20, '−20']]), at: [145, 97], d: 10 } as PanelKnob;
+export const TURRET_DIM = { ...knob('dim_db', 'SPEAKER DIM: the speaker goes down this much while the mic is open', 0, -60, 0, [[-20, '−20']]), at: [145, 97], diameter: 10 } as PanelKnob;
 /**
  * The M7886 panel: the speaker grille top left, `MIC` over its ON key, OFF and TALKBACK under them, the three levels
  * under the grille, then the long ANC (ancillary data) message screen (anc-screen.ts), and the WBS (Ward-Beck Systems) badge below it, bottom right. Why: the turret face.
  */
 export const TURRET_PANEL: Panel = {
-  w: TURRET_WIDTH, top: 128, bottom: 4,
+  width: TURRET_WIDTH, top: 128, bottom: 4,
   items: [
-    { kind: 'text', at: [118, 113], s: 'MIC', size: 3.4 },
-    { kind: 'push', key: 'mic_on', label: 'MIC ON: the turret talks (its own STN row on the MATRIX)', at: [118, 100], d: 15, colour: 'white' },
+    { kind: 'text', at: [118, 113], text: 'MIC', size: 3.4 },
+    { kind: 'push', key: 'mic_on', label: 'MIC ON: the turret talks (its own STN row on the MATRIX)', at: [118, 100], diameter: 15, colour: 'white' },
     // The input of its own microphone: a click on the `RX` lamp (user, 2026-12-09: each panel has its own receive).
-    { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [140.2, 112.1], s: 'RX', size: 2.6 },
-    { kind: 'text', at: [118, 88.5], s: 'ON', size: 3.4 },
-    TURRET_DIM, { kind: 'text', at: [145, 88.5], s: 'DIM', size: 3 },
-    { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], d: 15, colour: 'black' },
-    { kind: 'text', at: [118, 60.5], s: 'OFF', size: 3.4 },
-    { kind: 'push', key: 'talkback', label: 'TALKBACK: hold to talk (momentary)', at: [145, 72], d: 15, colour: 'black' },
-    { kind: 'text', at: [145, 60.5], s: 'TALKBACK', size: 3.4 },
-    TURRET_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 28], s: 'SPEAKER LEVEL', size: 3 },
-    TURRET_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 28], s: 'L', size: 3 },
-    TURRET_KNOB('hs_r_db', 'HEADSET R', 72), { kind: 'text', at: [72, 28], s: 'R', size: 3 },
-    { kind: 'text', at: [59, 22], s: 'HEADSET', size: 3 },
+    { kind: 'led', label: 'receiving', at: [145, 113], colour: 'green', meter: 'rx' }, { kind: 'text', at: [140.2, 112.1], text: 'RX', size: 2.6 },
+    { kind: 'text', at: [118, 88.5], text: 'ON', size: 3.4 },
+    TURRET_DIM, { kind: 'text', at: [145, 88.5], text: 'DIM', size: 3 },
+    { kind: 'push', key: 'mic_off', label: 'MIC OFF', at: [118, 72], diameter: 15, colour: 'black' },
+    { kind: 'text', at: [118, 60.5], text: 'OFF', size: 3.4 },
+    { kind: 'push', key: 'talkback', label: 'TALKBACK: hold to talk (momentary)', at: [145, 72], diameter: 15, colour: 'black' },
+    { kind: 'text', at: [145, 60.5], text: 'TALKBACK', size: 3.4 },
+    TURRET_KNOB('spk_db', 'SPEAKER LEVEL', 20), { kind: 'text', at: [20, 28], text: 'SPEAKER LEVEL', size: 3 },
+    TURRET_KNOB('hs_l_db', 'HEADSET L', 46), { kind: 'text', at: [46, 28], text: 'L', size: 3 },
+    TURRET_KNOB('hs_r_db', 'HEADSET R', 72), { kind: 'text', at: [72, 28], text: 'R', size: 3 },
+    { kind: 'text', at: [59, 22], text: 'HEADSET', size: 3 },
   ],
 };
 /**

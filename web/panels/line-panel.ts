@@ -30,25 +30,25 @@ import { cueScreen, receiverHit } from './receivers';
  * Why: each M494 is the face of one line.
  */
 export const lineModulePanel = (lineNumber: number): Panel => ({
-  w: 40.64, top: 128, bottom: 4,
+  width: 40.64, top: 128, bottom: 4,
   items: [
     ...[0, 1, 2].flatMap((place): PanelItem[] => cellKeys('LINE', lineNumber, keyPage(`LINE${lineNumber}`) * PER_PAGE + place, PAGE_COLUMNS[place]!, PAGE_HEIGHTS.up, PAGE_HEIGHTS.lower, PAGE_KEY_DIAMETER)),
     // BACK and NEXT: the setting ring (src/views/xtm/lib/dot-step.ts) on the keys of the intercom. A lamp lit in one
     // of them: a key is in on the page that it goes to (lineFace, hiddenLive).
-    { kind: 'push', key: 'page_back', label: 'BACK: the 3 keys before', at: [RING_COLUMNS[0]!, PAGE_HEIGHTS.ring], d: RING_DIAMETER, colour: 'black' },
-    { kind: 'text', at: [RING_COLUMNS[0]! + 8.4, PAGE_HEIGHTS.ring - 0.7], s: 'BACK', size: 2.1 },
-    { kind: 'push', key: 'page_next', label: 'NEXT: the next 3 keys', at: [RING_COLUMNS[1]!, PAGE_HEIGHTS.ring], d: RING_DIAMETER, colour: 'black' },
-    { kind: 'text', at: [RING_COLUMNS[1]! - 8.4, PAGE_HEIGHTS.ring - 0.7], s: 'NEXT', size: 2.1 },
-    { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_HEIGHT), at: [10.6, KNOB_HEIGHT], d: 8 }, { kind: 'text', at: [10.6, KNOB_HEIGHT - 9.5], s: 'TALK', size: 2.1 },
-    { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_HEIGHT), at: [30, KNOB_HEIGHT], d: 8 }, { kind: 'text', at: [30, KNOB_HEIGHT - 9.5], s: 'CUE', size: 2.1 },
-    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_HEIGHT], d: 7.5, colour: 'black' },
+    { kind: 'push', key: 'page_back', label: 'BACK: the 3 keys before', at: [RING_COLUMNS[0]!, PAGE_HEIGHTS.ring], diameter: RING_DIAMETER, colour: 'black' },
+    { kind: 'text', at: [RING_COLUMNS[0]! + 8.4, PAGE_HEIGHTS.ring - 0.7], text: 'BACK', size: 2.1 },
+    { kind: 'push', key: 'page_next', label: 'NEXT: the next 3 keys', at: [RING_COLUMNS[1]!, PAGE_HEIGHTS.ring], diameter: RING_DIAMETER, colour: 'black' },
+    { kind: 'text', at: [RING_COLUMNS[1]! - 8.4, PAGE_HEIGHTS.ring - 0.7], text: 'NEXT', size: 2.1 },
+    { ...lineKnob('talk_db', 'TALK LEVEL', KNOB_HEIGHT), at: [10.6, KNOB_HEIGHT], diameter: 8 }, { kind: 'text', at: [10.6, KNOB_HEIGHT - 9.5], text: 'TALK', size: 2.1 },
+    { ...lineKnob('cue_db', 'CUE LEVEL', KNOB_HEIGHT), at: [30, KNOB_HEIGHT], diameter: 8 }, { kind: 'text', at: [30, KNOB_HEIGHT - 9.5], text: 'CUE', size: 2.1 },
+    { kind: 'push', key: 'cue', label: 'CUE: PROGRAM down this line', at: [8, CUE_HEIGHT], diameter: 7.5, colour: 'black' },
     // Each lamp is at the left edge of its pot, and its name is to the right (user, 2026-12-10: "the `rx` light should be
     // on the left and the `tx` and `rx` to the right of the bul", "the bul should be to the left edge of the pot").
-    { kind: 'led', label: 'receiving', at: [8.9, LAMP_HEIGHT], colour: 'green', meter: 'rx' }, { kind: 'text', at: [13.4, LAMP_HEIGHT - 0.6], s: 'RX', size: 1.8 },
-    { kind: 'led', label: 'transmitting', at: [28.3, LAMP_HEIGHT], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_HEIGHT - 0.6], s: 'TX', size: 1.8 },
+    { kind: 'led', label: 'receiving', at: [8.9, LAMP_HEIGHT], colour: 'green', meter: 'rx' }, { kind: 'text', at: [13.4, LAMP_HEIGHT - 0.6], text: 'RX', size: 1.8 },
+    { kind: 'led', label: 'transmitting', at: [28.3, LAMP_HEIGHT], colour: 'red', meter: 'tx' }, { kind: 'text', at: [32.8, LAMP_HEIGHT - 0.6], text: 'TX', size: 1.8 },
     // NDI: this line out on `NDI TX` n and back on `NDI RX` n, one push (NDI.WBSps.ca#6); lines 1 … 4 only
-    ...(lineNumber <= NDI_LINES ? [{ kind: 'push', key: 'ndi', label: `NDI: this line out on NDI TX ${lineNumber} and back on NDI RX ${lineNumber}`, at: [20.32, KNOB_HEIGHT - 8.6], d: 4.8, colour: 'black' } as PanelItem,
-      { kind: 'text', at: [20.32, KNOB_HEIGHT - 4.6], s: 'NDI', size: 1.8 } as PanelItem] : []),
+    ...(lineNumber <= NDI_LINES ? [{ kind: 'push', key: 'ndi', label: `NDI: this line out on NDI TX ${lineNumber} and back on NDI RX ${lineNumber}`, at: [20.32, KNOB_HEIGHT - 8.6], diameter: 4.8, colour: 'black' } as PanelItem,
+      { kind: 'text', at: [20.32, KNOB_HEIGHT - 4.6], text: 'NDI', size: 1.8 } as PanelItem] : []),
   ],
 });
 /**

@@ -58,16 +58,16 @@ export const onNdi = (lineNumber: number) => coms.state.rx[`line${lineNumber}` a
 export const cellKeys = (kind: Kind, panelNumber: number, cellIndex: number, left: number, upper: number, lower: number, diameter: number): PanelItem[] => {
   const defaultCell = CELLS[cellIndex]!, assigned = keyTarget(`${kind}${panelNumber}`, cellIndex), word = kind === 'PNL' ? 'panel' : 'line';
   if (assigned === 'ALL' || (!assigned && defaultCell === 'ALL')) {
-    return [{ kind: 'push', key: 'talk_all', label: `TALK to every ${word}`, at: [left, upper], d: diameter, colour: 'black' },
-      { kind: 'push', key: 'listen_all', label: `LISTEN to every ${word}`, at: [left, lower], d: diameter, colour: 'black' }];
+    return [{ kind: 'push', key: 'talk_all', label: `TALK to every ${word}`, at: [left, upper], diameter: diameter, colour: 'black' },
+      { kind: 'push', key: 'listen_all', label: `LISTEN to every ${word}`, at: [left, lower], diameter: diameter, colour: 'black' }];
   }
   if (!assigned && defaultCell === panelNumber) {
-    return [{ kind: 'push', key: 'party', label: `PARTY: this ${word} on the party bus`, at: [left, upper], d: diameter, colour: 'white' },
-      { kind: 'push', key: 'talk', label: `TALK: the M451 down this ${word}`, at: [left, lower], d: diameter, colour: 'white' }];
+    return [{ kind: 'push', key: 'party', label: `PARTY: this ${word} on the party bus`, at: [left, upper], diameter: diameter, colour: 'white' },
+      { kind: 'push', key: 'talk', label: `TALK: the M451 down this ${word}`, at: [left, lower], diameter: diameter, colour: 'white' }];
   }
   const target = assigned ?? `${kind}${defaultCell}`, isSource = (SOURCES as readonly string[]).includes(target);
-  return [{ kind: 'push', key: `to_${target}`, label: `TALK to ${nice(target)}`, at: [left, upper], d: diameter, colour: 'black' },
-    { kind: 'push', key: isSource ? `from_${target}` : `nolisten_${cellIndex}`, label: isSource ? `LISTEN to ${nice(target)}` : `${nice(target)}: nothing to LISTEN to`, at: [left, lower], d: diameter, colour: 'black' }];
+  return [{ kind: 'push', key: `to_${target}`, label: `TALK to ${nice(target)}`, at: [left, upper], diameter: diameter, colour: 'black' },
+    { kind: 'push', key: isSource ? `from_${target}` : `nolisten_${cellIndex}`, label: isSource ? `LISTEN to ${nice(target)}` : `${nice(target)}: nothing to LISTEN to`, at: [left, lower], diameter: diameter, colour: 'black' }];
 };
 /** Gives what cell i of a line or panel says on its name screen (at most 9 letters, two rows of 4). Why: the screens. */
 export const cellLabel = (kind: Kind, panelNumber: number, cellIndex: number): string => {
