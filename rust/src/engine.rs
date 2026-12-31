@@ -677,6 +677,7 @@ mod engine_tests;
 #[cfg(test)]
 mod pass_tests {
     use super::*;
+    use crate::own_process::alone;
     use wbs_rackio::block_loop::BlockWorker;
 
     /// Gives the last block of the largest size that was written into flow `id`.
@@ -690,6 +691,9 @@ mod pass_tests {
     /// silence when it is off.
     #[test]
     fn one_pass_carries_an_announcer_microphone_while_it_is_on() {
+        if alone(module_path!(), "one_pass_carries_an_announcer_microphone_while_it_is_on", &[]) {
+            return;
+        }
         let home = engine();
         let source = Arc::new(MxlFlow::new(&home.shared_memory_base_folder(), &home.domain_id(), "coms-pass-input", "coms-pass-input", RATE, 1, 480_000, 256, "rack"));
         source.set_clock_locked(false);
@@ -716,25 +720,14 @@ mod pass_tests {
         lock(state()).turrets[LINES - 1].microphone_on = true;
     }
 
-    /// Set in the child process that the worker test starts.
-    const WORKER_CHILD: &str = "WBS_COMS_WORKER_TEST_CHILD";
-
     /// The worker sets the engine up (every output flow, every receiver) and carries announcer 1's receive to the
     /// microphone flow. It runs in a process of its own: `worker` never returns, and it registers the same flow ids as the
-    /// other tests of this file. The MXL (Media eXchange Layer) rings of a test stand in a private folder.
+    /// other tests of this file.
     #[test]
     fn worker_opens_every_output_and_reads_the_endpoint_receivers() {
-        if std::env::var_os(WORKER_CHILD).is_some() {
-            return run_worker();
+        if !alone(module_path!(), "worker_opens_every_output_and_reads_the_endpoint_receivers", &[]) {
+            run_worker();
         }
-        let status = std::process::Command::new(std::env::current_exe().expect("this test program"))
-            .args(["--exact", "engine::pass_tests::worker_opens_every_output_and_reads_the_endpoint_receivers", "--nocapture"])
-            .env(WORKER_CHILD, "1")
-            .env_remove("WBS_SHM_BASE") // the process then has a private folder for its rings
-            .output()
-            .expect("the child process runs");
-        let text = String::from_utf8_lossy(&status.stdout).into_owned() + &String::from_utf8_lossy(&status.stderr);
-        assert!(status.status.success() && text.contains("1 passed"), "{text}");
     }
 
     /// Waits at most 90 seconds (the worker tries only two missing endpoint flows a second) for `done`, doing `meanwhile` before each look.
