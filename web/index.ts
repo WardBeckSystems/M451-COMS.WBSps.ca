@@ -79,6 +79,7 @@ import { watchTimers } from '../../src/app/timer-feed';
 import { ComsApiView } from './view/api-card';
 
 export type { ComsViewOptions } from './view/view-state';
+export { mountTalkRow, type TalkGroupState, type TalkGroupsState } from './talk-row';
 
 /**
  * The view of the COMS rack (or of the IFBs): it draws the modules, follows the Tap, and sends the user's changes.

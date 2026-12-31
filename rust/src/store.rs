@@ -47,6 +47,8 @@ pub(crate) fn save() {
     let crosspoints: Map<String, Value> = coms.crosspoints.iter().map(|((source, destination), crosspoint)| (format!("{source}>{destination}"), json!({"on": crosspoint.on, "db": crosspoint.decibels}))).collect();
     let saved = json!({
         "layout": LAYOUT,
+        // The names and the destinations of the talk groups; never the talk key (talk_groups.rs).
+        "talk_groups": coms.talk_groups.saved(),
         "rx": coms.receivers, "threshold_db": coms.threshold_decibels, "level_db": coms.level_decibels, "xp": crosspoints,
         "ifb": coms.ifb.iter().map(|ifb| json!({"order": ifb.order, "depth_db": ifb.depth_decibels})).collect::<Vec<_>>(),
         "stn": coms.turrets.iter().map(|turret| json!({"mic": turret.microphone_on, "spk_db": turret.speaker_decibels, "hs_l_db": turret.headset_left_decibels, "hs_r_db": turret.headset_right_decibels, "dim_db": turret.dim_decibels})).collect::<Vec<_>>(),
@@ -91,6 +93,8 @@ fn restore_from(path: &Path, coms: &mut Coms) {
 ///
 /// Why: a user's old rack must load without a loss, and a hot microphone with nobody at the turret is the larger risk.
 pub(crate) fn load(coms: &mut Coms, saved: &Value) {
+    // A file from before the talk groups: four empty groups. No group talks after a load.
+    coms.talk_groups = crate::talk_groups::TalkGroups::load(saved.get("talk_groups"));
     if let Some(Value::Object(receivers)) = saved.get("rx") {
         for (key, flow) in receivers {
             if RECEIVER_SLOTS.contains(&key.as_str()) {

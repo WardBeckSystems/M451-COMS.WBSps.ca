@@ -114,6 +114,7 @@ mod ndi_line;
 mod plugin;
 mod store;
 mod talk;
+pub mod talk_groups;
 mod turret;
 pub mod types;
 #[cfg(test)]
@@ -365,7 +366,39 @@ struct Coms {
     endpoint_errors: BTreeMap<String, String>,
     /// The A/B select of each panel that has a WebRTC backup leg (#91): slot → "A", "B" or "DEAD".
     ab: BTreeMap<String, &'static str>,
+    /// The four talk groups of the TALK row (talk_groups.rs).
+    talk_groups: talk_groups::TalkGroups,
     dirty: bool,
+}
+
+/// Gives the GET /api/coms/talk-groups reply: the OPERATOR microphone and the four talk groups (talk_groups.rs).
+///
+/// Why: the TALK row asks it each second; the whole /api/coms reply is far larger.
+pub fn talk_groups_status() -> Value {
+    let coms = lock(state());
+    talk_groups_reply(&coms)
+}
+
+/// Gives the talk groups reply of a state. The microphone is the label of the OPERATOR receiver, else its flow.
+fn talk_groups_reply(coms: &Coms) -> Value {
+    let flow = coms.receivers.get("op").map_or("", String::as_str);
+    let label = coms.labels.get("op").map(String::as_str).filter(|label| !label.is_empty()).unwrap_or(flow);
+    coms.talk_groups.status(label, !flow.is_empty())
+}
+
+/// Applies a POST /api/coms/talk-groups body and gives the new state. A talking group keeps the Tap awake with no
+/// page (demand hold); the name and the destinations are saved, the talk key never.
+///
+/// Why: the TALK row, LOGIC and each control protocol set a group through it.
+pub fn talk_groups_post(body: &Map<String, Value>) -> Result<Value, String> {
+    let (reply, talking) = {
+        let mut coms = lock(state());
+        coms.talk_groups.apply(body)?;
+        coms.dirty |= body.contains_key("name") || body.contains_key("destinations");
+        (talk_groups_reply(&coms), coms.talk_groups.talking())
+    };
+    wbs_rackio::demand::hold("coms talk group", talking);
+    Ok(reply)
 }
 
 /// Gives the state of the rack, made at the first call. Why: the API, the engine and the store use one state.
@@ -403,6 +436,7 @@ impl Coms {
             errors: Vec::new(),
             endpoint_errors: BTreeMap::new(),
             ab: BTreeMap::new(),
+            talk_groups: talk_groups::TalkGroups::new(),
             dirty: true,
         }
     }
