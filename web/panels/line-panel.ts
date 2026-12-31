@@ -9,7 +9,7 @@
 import type { Panel, PanelItem } from '../../../src/modules/insert-rack';
 import { cellKeys, PAGE_COLUMNS, PAGE_HEIGHTS, PAGE_KEY_DIAMETER, RING_COLUMNS, RING_DIAMETER, KNOB_HEIGHT, CUE_HEIGHT, LAMP_HEIGHT, NDI_LINES, CELLS, PAGE_CENTRE, PAGE_HALF_WIDTH, cellLabel, talkInks, assignHits } from './line-cells';
 import { keyPage, PER_PAGE, hiddenLive } from '../keys';
-import { lineKnob, screen, numbers } from './panel-parts';
+import { lineKnob, screen, numbers, type KeyStates } from './panel-parts';
 import { coms, type ReceiverSlot } from '../coms';
 import { names } from '../names';
 import { M451_HEIGHT } from './talkback-panel';
@@ -61,7 +61,7 @@ export const lineModulePanel = (lineNumber: number): Panel => ({
  * one NEXT goes to, so the lit key says which way the live key is, and one push shows it. It is the lamp of the
  * intercom key, the same as on a key that is in.
  */
-export const pageLamps = (lineNumber: number, keyStates: Record<string, number | boolean>) => {
+export const pageLamps = (lineNumber: number, keyStates: KeyStates) => {
   const live = CELLS.map((_, cellIndex) => cellKeys('LINE', lineNumber, cellIndex, 0, 0, 0, 0).some((item) => item.kind === 'push' && keyStates[item.key] === true));
   const hidden = hiddenLive(keyPage(`LINE${lineNumber}`), live);
   return { page_back: hidden.back, page_next: hidden.next };

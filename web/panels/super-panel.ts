@@ -11,7 +11,7 @@ import { keyPage, keyTarget, keyTargets } from '../keys';
 import { type PanelItem, type Panel, panelHtml } from '../../../src/modules/insert-rack';
 import { CELLS, cellKeys, cellLabel, RING_DIAMETER, talkInk, LAMP_HEIGHT, CUE_HEIGHT, KNOB_HEIGHT, onNdi } from './line-cells';
 import { names } from '../names';
-import { screen, numbers, box, onPanel, intercomKeys, joinPanels } from './panel-parts';
+import { screen, numbers, box, onPanel, intercomKeys, joinPanels, allLit, partlyTitles, type KeyStates } from './panel-parts';
 import { escapeMarkup } from '../../../src/core/escape-markup';
 import { M451_HEIGHT } from './talkback-panel';
 import { lineModulePanel, topExtra } from './line-panel';
@@ -95,7 +95,7 @@ const keyExpansionKeys = (lineNumber: number, keyModule: number, superPanel = 0)
   };
 };
 /** Gives the lamps of a key module's BACK and NEXT: lit when its other group has a key that is in. */
-const superLamps = (lineNumber: number, keyModule: number, keyStates: Record<string, number | boolean>, superPanel = 0) => {
+const superLamps = (lineNumber: number, keyModule: number, keyStates: KeyStates, superPanel = 0) => {
   const group = 1 - superGroup(keyModule, superPanel);
   const live = [0, 1, 2, 3, 4, 5].some((place) => superKeys(lineNumber, superCell(keyModule, group, place), 0, 0).some((item) => item.kind === 'push' && keyStates[item.key] === true));
   return { page_back: live, page_next: live };
@@ -131,15 +131,17 @@ const ancLogExtra = () => ancLogHtml(box(1.2, 126.5, 39.44, 15))
 /** Gives one super panel's modules: its talkback, eight key modules and the log. Why: two users have one each. */
 export function superRack(frame: Frame, state: Coms, talkSide: string, superPanel: number): string[] {
   const superLineNumber = superLine(superPanel), superEndpoint = `LINE${superLineNumber}`;
-  const superKeyStates: Record<string, number | boolean> = {
+  const counts: Record<string, [number, number]> = {};
+  const superKeyStates: KeyStates = {
     talk: coms.crosspoint('TALK', superEndpoint).on, cue: coms.crosspoint('PROGRAM', superEndpoint).on, party: coms.crosspoint(superEndpoint, 'PARTY').on, ndi: onNdi(superLineNumber),
     talk_db: coms.crosspoint('TALK', superEndpoint).db, cue_db: coms.crosspoint('PROGRAM', superEndpoint).db,
     ...Object.fromEntries(LINES.filter((other) => other !== superLineNumber).flatMap((other) => [[`to_LINE${other}`, coms.crosspoint(superEndpoint, `LINE${other}`).on], [`from_LINE${other}`, coms.crosspoint(`LINE${other}`, superEndpoint).on]])),
-    talk_all: others('LINE', superLineNumber).every((other) => coms.crosspoint(superEndpoint, other).on), listen_all: others('LINE', superLineNumber).every((other) => coms.crosspoint(other, superEndpoint).on),
+    talk_all: allLit(others('LINE', superLineNumber).map((other) => coms.crosspoint(superEndpoint, other).on), counts, 'talk_all'),
+    listen_all: allLit(others('LINE', superLineNumber).map((other) => coms.crosspoint(other, superEndpoint).on), counts, 'listen_all'),
     ...Object.fromEntries(keyTargets(superEndpoint).filter((target) => target !== 'ALL').flatMap((target) => [[`to_${target}`, coms.crosspoint(superEndpoint, target).on], [`from_${target}`, coms.crosspoint(target, superEndpoint).on]])),
   };
   const keys = [...Array(SUPER_MODULES).keys()].map((keyModule) => frame.slot('', `M7888.${superLineNumber}.${keyModule + 1}`, 'M7888', `Super${superPanel ? ' 2 ·' : ''} ${keyModule + 1}`,
-    onPanel(intercomKeys(panelHtml({ id: `M7888.${superLineNumber}.${keyModule + 1}` }, keyExpansionKeys(superLineNumber, keyModule, superPanel), { ...superKeyStates, ...superLamps(superLineNumber, keyModule, superKeyStates, superPanel) }),
+    onPanel(intercomKeys(partlyTitles(panelHtml({ id: `M7888.${superLineNumber}.${keyModule + 1}` }, keyExpansionKeys(superLineNumber, keyModule, superPanel), { ...superKeyStates, ...superLamps(superLineNumber, keyModule, superKeyStates, superPanel) }), counts),
       (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), keyExpansionKeysExtra(superLineNumber, keyModule, superPanel))));
   // the M451 at the left of its keys, with the user's line on its face (user, 2026-12-16), and the log at the right
   const talkbackStrip = frame.slot(frame.pick(`line${superLineNumber}` as ReceiverSlot, `LINE ${superLineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeMarkup(state.flows[superEndpoint] ?? '')}">${escapeMarkup(state.flows[superEndpoint] ?? '')}</div>` + frame.pick('op', 'OPERATOR MIC') + frame.pick('prod', 'PRODUCER MIC'),

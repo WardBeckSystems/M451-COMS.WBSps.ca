@@ -229,7 +229,7 @@ The two microphones go through one compressor and one level knob. The result goe
 | 15 | **SLATE** | Adds a 25 Hz tone at −38 dBFS. An editor can find the tone later on a recording. |
 | 16 | **TB1 to TB4** | Send the talk sound to a talkback bus. Each key stays in. |
 | 17 | **PARTY** | Sends the talk sound to the party line, where all members hear each other. |
-| 18 | **ALL** | Sets the TB1 to TB4 keys and the PARTY key all on, or all off. |
+| 18 | **ALL** | Sets the TB1 to TB4 keys and the PARTY key all on, or all off. While only some are on, the lamp of ALL is lit with half cut away: partly on. The next push sets all on. |
 | 19 | **RECEIVERS** | In the drawer under the bottom screw. Select the input of the line, the OPERATOR microphone and the PRODUCER microphone. The drawer also shows the name of the flow that goes out. |
 
 #### How to talk to a talkback bus

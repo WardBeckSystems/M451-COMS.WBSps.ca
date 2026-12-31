@@ -127,7 +127,7 @@
         },
         {
           "name": "ALL",
-          "does": "Sets the TB1 to TB4 keys and the PARTY key all on, or all off.",
+          "does": "Sets the TB1 to TB4 keys and the PARTY key all on, or all off. While only some are on, the lamp of ALL is lit with half cut away: partly on. The next push sets all on.",
           "match": [
             "to_ALL"
           ]

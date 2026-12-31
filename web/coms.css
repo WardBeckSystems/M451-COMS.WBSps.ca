@@ -76,6 +76,12 @@ tbody .coms-bar::after { left: 0; right: 0; bottom: 0; height: var(--h); }
 .coms-mod .coms-key.active .coms-led {
   background: radial-gradient(circle at 40% 35%, #ffb3a6 0%, #ff2d16 55%, #8d1204 100%); box-shadow: 0 0 4px 1px rgba(255, 45, 22, 0.8);
 }
+/* partly on (XTM #409, the shared look of css/components/wbs-modules.css of the XTM): TALK or LISTEN to every one, or
+   ALL, while only some of its crosspoints are on. The key stays up; its lamp is lit with the upper left half cut away */
+.coms-mod .coms-key:is(.partly, [aria-pressed="mixed"]) .coms-led {
+  background: linear-gradient(to bottom right, #2a0704 50%, transparent 50%), radial-gradient(circle at 40% 35%, #ffb3a6 0%, #ff2d16 55%, #8d1204 100%);
+  border-radius: 1px; box-shadow: 0 0 3px 0.5px rgba(255, 45, 22, 0.6);
+}
 /* BACK / NEXT of an M7887's page (user, 2026-12-13: "make it only 6 buttons per module"): its lamp glows when the
    page it goes to has a key that is in, the key itself stays up (it is momentary) */
 .coms-mod .coms-key.coms-key-lit .coms-led {
