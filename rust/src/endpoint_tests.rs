@@ -33,7 +33,7 @@ fn drive(kind: &str, number: u32, step: &mut dyn FnMut(usize, Found) -> bool) {
         let rest = endpoint.rests();
         // The late passes of a busy test machine write a log line, which allocates: they are not the subject here.
         endpoint.dropouts.rest();
-        found = watch(|| endpoint.pass(rest));
+        found = watch(|| endpoint.pass_after(rest));
         endpoint.opener.desk().look(TestClock::now(), &mut clerk);
     }
 }

@@ -37,7 +37,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 use wbs_mxl::{CommitWatch, MxlFlow};
-use wbs_rackio::block_loop::Every;
+use wbs_rackio::block_loop::{self, BlockWorker, Every};
 use wbs_rackio::dropouts::Counts;
 use wbs_rackio::opener::Opener;
 use wbs_rackio::{Reader, MAXIMUM_BLOCK};
@@ -291,7 +291,7 @@ fn try_lock<Content>(mutex: &Mutex<Content>) -> Option<MutexGuard<'_, Content>> 
 
 /// What the audio thread of one endpoint keeps from one pass to the next.
 ///
-/// Why: `pass` does one block and comes back, so a test can drive the endpoint one pass at a time.
+/// Why: `pass_after` does one block and comes back, so a test can drive the endpoint one pass at a time.
 struct Endpoint {
     slot: String,
     link: Option<Arc<Link>>,
@@ -316,6 +316,8 @@ struct Endpoint {
     watch: Option<Arc<CommitWatch>>,
     seen: u32,
     was_resting: bool,
+    /// The endpoint rested before the pass that is due now.
+    rests_now: bool,
 }
 
 impl Endpoint {
@@ -343,6 +345,7 @@ impl Endpoint {
             watch: None,
             seen: 0,
             was_resting: false,
+            rests_now: false,
             link,
             slot,
         };
@@ -377,7 +380,7 @@ impl Endpoint {
     }
 
     /// Does one pass. `rest`: the endpoint rested before it.
-    fn pass(&mut self, rest: bool) {
+    fn pass_after(&mut self, rest: bool) {
         if self.was_resting && !rest {
             // Awake again: the chain return was read in rest-sized blocks; read it from its head, so that the microphone
             // does not stay up to one rest pass late.
@@ -483,17 +486,28 @@ impl Endpoint {
     }
 }
 
+/// The pass as the shared loop drives it (XTM.WBSps.ca#301).
+///
+/// Why the wait is in `rewire` and the loop waits for nothing: an endpoint waits before its pass, and for the commit of
+/// its receiver, which a sleep of the loop cannot do.
+impl BlockWorker for Endpoint {
+    fn rewire(&mut self) {
+        self.rests_now = self.rests();
+        self.wait(self.rests_now);
+    }
+
+    fn mix_block(&mut self) -> Duration {
+        self.pass_after(self.rests_now);
+        Duration::ZERO
+    }
+}
+
 /// Runs the endpoint `kind` `number` until the Tap stops. Why: see the file comment.
 pub fn run(kind: &str, number: u32) {
     // The opener thread starts first: a new thread takes the scheduling of the one that makes it.
-    let mut endpoint = Endpoint::new(kind, number, Instant::now, |slot, clerk| Opener::start(&format!("coms-{slot}-open"), ENDPOINT_PLACES, clerk));
+    let endpoint = Endpoint::new(kind, number, Instant::now, |slot, clerk| Opener::start(&format!("coms-{slot}-open"), ENDPOINT_PLACES, clerk));
     // Real-time: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
-    let _ = wbs_rackio::real_time::promote(wbs_rackio::real_time::PRIORITY);
-    loop {
-        let rest = endpoint.rests();
-        endpoint.wait(rest);
-        endpoint.pass(rest);
-    }
+    block_loop::run(move || endpoint, None);
 }
 
 /// The recorded blocks of a run, the proof that a warm pass allocates nothing, and what comes later.
