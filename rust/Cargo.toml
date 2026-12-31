@@ -1,7 +1,7 @@
 [package]
 name = "wbs-coms"
 description = "The COMS bucket (the XTM's INTERCOM tab): M451 talkback, M7887 lines, IFBs and the matrix over MXL flows"
-version = "26.12.22"
+version = "26.12.30"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
