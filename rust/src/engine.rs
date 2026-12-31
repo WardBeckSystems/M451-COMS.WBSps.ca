@@ -669,6 +669,10 @@ pub(crate) fn mix_block(coms: &Coms, sources: &BTreeMap<&str, &Vec<f64>>, cues: 
     DESTINATIONS.iter().copied().zip(mix).collect()
 }
 
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod engine_tests;
+
 /// Drives the engine's `pass` with no thread and reads the samples that come out.
 #[cfg(test)]
 mod pass_tests {
@@ -726,6 +730,7 @@ mod pass_tests {
         let status = std::process::Command::new(std::env::current_exe().expect("this test program"))
             .args(["--exact", "engine::pass_tests::worker_opens_every_output_and_reads_the_endpoint_receivers", "--nocapture"])
             .env(WORKER_CHILD, "1")
+            .env_remove("WBS_SHM_BASE") // the process then has a private folder for its rings
             .output()
             .expect("the child process runs");
         let text = String::from_utf8_lossy(&status.stdout).into_owned() + &String::from_utf8_lossy(&status.stderr);
