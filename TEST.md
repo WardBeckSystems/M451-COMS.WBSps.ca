@@ -21,7 +21,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | Check | What it checks |
 |---|---|
 | Links | Each link in the Markdown and HTML of this repository goes to a file that git tracks, and each `#anchor` to a heading |
-| `cargo test -p wbs-coms` | The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. coms.json: an interrupted save keeps the old file, and a file that does not parse is logged. The NDI LINE preset against a fake NDI bucket: on sets NDI TX n, NDI RX n and the line's receiver; off clears only what it set; a loop through our own NDI TX n is refused and NDI goes back as it was. The hold-to-talk keys (OPERATOR, PRODUCER, TALKBACK), and only those, are momentary. The A/B failover, also on real rings. The M451 while it runs: a changed receiver, a source that comes late, each talk key, the slate, and no old audio after a wake. The intercom as the Tap starts it: each turret's chain wired, line 1 on its backup leg and with no leg, turret 1 through its chain and dry again, and the sleep and the wake of the Tap. The typed reply and `POST` body against their schemas. |
+| `cargo test -p wbs-coms` | The talk groups: only the group's destinations, two groups, OPERATOR TALK on too, the party line, no allocation, an old file, the talk key is never kept. The crosspoints and the keys (no feedback through a COMS output). The IFB interrupt order. The devices list. Eight IFBs, each with a return. The M7880 and M7886 keys. Each panel its own endpoint. The mix-minus of each kind, and the own CUE inputs. The chain of each turret. The load of an old save. Each parameter reads a value and its body parses. coms.json: an interrupted save keeps the old file, and a file that does not parse is logged. The NDI LINE preset against a fake NDI bucket: on sets NDI TX n, NDI RX n and the line's receiver; off clears only what it set; a loop through our own NDI TX n is refused and NDI goes back as it was. The hold-to-talk keys (OPERATOR, PRODUCER, TALKBACK), and only those, are momentary. The A/B failover, also on real rings. The M451 while it runs: a changed receiver, a source that comes late, each talk key, the slate, and no old audio after a wake. The intercom as the Tap starts it: each turret's chain wired, line 1 on its backup leg and with no leg, turret 1 through its chain and dry again, and the sleep and the wake of the Tap. The typed reply and `POST` body against their schemas. |
 | [test/check-pages.mjs](test/check-pages.mjs) | The pages of keys of the M7887 (six keys a module): BACK and NEXT loop round the three pages; BACK or NEXT glows when the page it goes to has a key that is in; the page of each line is kept across a reload |
 | The XTM, headless, on INTERCOM | At least 10 modules; M451, M7887 and M712M show; no part goes out of a module; no script error |
 | The XTM, headless, on MONITORING → IFB | At least 8 modules; M7889 shows; no part goes out of a module; no script error |
@@ -57,6 +57,13 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
     OPERATOR mic: the second machine hears it on this machine's NDI TX 1; its source is heard back on LINE 1 (RX
     lamp). Set NDI RX 1 to this machine's own NDI TX 1 and push NDI again: it is refused (would feed back) and
     nothing changes. Push NDI on a lit line: it goes out, NDI TX 1 stops.
+
+11. TALK row (needs a real microphone on OPERATOR): in the footer, push the name of TALK 1 and set a group of a talk
+    bus, a panel and an IFB; SAVE. Tap TALK 1: the key lights and each of the three hears you; the IFB's programme
+    goes down. Tap again: it stops. Hold TALK 1 for a second and let go: it talks only while held, also on a touch
+    screen. Latch a key, close each page, wait a minute and listen on a destination: the group still talks. Stop the
+    Tap while a group talks and start it: no group talks, and the groups are kept. This step is not tested by a
+    program.
 
 Last test by hand: none recorded.
 
