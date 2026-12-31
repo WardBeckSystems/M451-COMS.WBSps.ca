@@ -72,10 +72,11 @@ export function mountTalkRow(host: HTMLElement, daemonUrl: string = tapBase().re
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', 'Talk groups');
   host.hidden = true; // until a Tap with talk groups answers
-  host.innerHTML = [1, 2, 3, 4].map((number) => `<span class="talk-cell"><button type="button" class="talk-name" data-talk-name="${Number(number)}" aria-haspopup="dialog"></button>`
+  /* The keys are made when a Tap with talk groups first answers, never at launch: an empty host costs the launch
+     nothing (the launch budget of the console, tools/perf-launch.mjs). */
+  const build = (): void => { host.innerHTML = [1, 2, 3, 4].map((number) => `<span class="talk-cell"><button type="button" class="talk-name" data-talk-name="${Number(number)}" aria-haspopup="dialog"></button>`
     + `<button type="button" class="wbs-key talk-key" data-talk-key="${Number(number)}" aria-pressed="false">TALK ${Number(number)}</button></span>`).join('')
-    + '<span class="talk-says" role="alert"></span>';
-  const says = host.querySelector<HTMLElement>('.talk-says')!;
+    + '<span class="talk-says" role="alert"></span>'; };
   let state: TalkGroupsState | null = null;
   let alarm = '';
   let mounted = true;
@@ -83,6 +84,9 @@ export function mountTalkRow(host: HTMLElement, daemonUrl: string = tapBase().re
 
   const paint = (): void => {
     host.hidden = !state;
+    if (!state) return;
+    if (!host.firstElementChild) build();
+    const says = host.querySelector<HTMLElement>('.talk-says')!;
     for (const group of state?.groups ?? []) {
       const name = host.querySelector<HTMLElement>(`[data-talk-name="${Number(group.number)}"]`);
       const key = host.querySelector<HTMLElement>(`[data-talk-key="${Number(group.number)}"]`);
