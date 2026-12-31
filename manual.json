@@ -1,0 +1,1255 @@
+{
+  "modules": [
+    {
+      "model": "M451",
+      "name": "Talkback Module",
+      "purpose": "The M451 is the talk station of the operator and the producer. Use it to speak to the four talkback buses, to the party line and to one coms line.",
+      "works": "The two microphones go through one compressor and one level knob. The result goes to each destination whose key is in. The upper part of the face belongs to one coms line: it sets what that line gets and shows what comes back. The super panel beside it works for the same line. The Audio Tap mixes all the sound, and each bus is a flow that other modules can take.",
+      "controls": [
+        {
+          "name": "Name screen",
+          "does": "Shows the name of the line in yellow, 10 characters at most. Click it to write a name. This browser keeps the name.",
+          "match": [
+            ".coms-name"
+          ]
+        },
+        {
+          "name": "RX",
+          "does": "Lights green while sound above −50 dBFS comes back. Click it to select the input.",
+          "match": [
+            ".coms-rx-hit"
+          ]
+        },
+        {
+          "name": "TX",
+          "does": "Lights red while sound above −50 dBFS goes out.",
+          "match": [
+            "transmitting"
+          ]
+        },
+        {
+          "name": "TALK",
+          "does": "Sets the level of the talk sound that goes out, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "talk_db"
+          ]
+        },
+        {
+          "name": "CUE level",
+          "does": "Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "cue_db"
+          ]
+        },
+        {
+          "name": "NDI",
+          "does": "Sends lines 1 to 4 out as NDI (a video network standard that also carries sound), and takes the return from NDI. NDI TX and NDI RX have the number of the line.",
+          "match": [
+            "ndi"
+          ]
+        },
+        {
+          "name": "CUE",
+          "does": "Sends the cue sound out. The key stays in.",
+          "match": [
+            "cue"
+          ]
+        },
+        {
+          "name": "CUE screen",
+          "does": "Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select.",
+          "match": [
+            "[data-coms-pick*=\"cue\"]"
+          ]
+        },
+        {
+          "name": "LINE",
+          "does": "Shows which line this station works for. Click it for the next line. It skips the line of the other super panel.",
+          "match": [
+            "[data-coms-super]"
+          ]
+        },
+        {
+          "name": "OPERATOR",
+          "does": "Opens the operator microphone. The key stays in; push it again to close the microphone.",
+          "match": [
+            "op_talk"
+          ]
+        },
+        {
+          "name": "PRODUCER",
+          "does": "Opens the producer microphone in the same way.",
+          "match": [
+            "prod_talk"
+          ]
+        },
+        {
+          "name": "THRESHOLD",
+          "does": "Sets where the compressor starts, from −40 to 0 dB. It starts at −20 dB. The ratio is 5 to 1.",
+          "match": [
+            "threshold_db"
+          ]
+        },
+        {
+          "name": "Compressor lamp",
+          "does": "Lights amber while the compressor takes away more than 0.5 dB.",
+          "match": [
+            "compressing"
+          ]
+        },
+        {
+          "name": "LEVEL",
+          "does": "Sets the level after the compressor, from −20 to +10 dB. It starts at 0 dB.",
+          "match": [
+            "level_db"
+          ]
+        },
+        {
+          "name": "SLATE",
+          "does": "Adds a 25 Hz tone at −38 dBFS. An editor can find the tone later on a recording.",
+          "match": [
+            "slate"
+          ]
+        },
+        {
+          "name": "TB1 to TB4",
+          "does": "Send the talk sound to a talkback bus. Each key stays in.",
+          "match": [
+            "[data-ir-key^=\"to_TB\"]"
+          ]
+        },
+        {
+          "name": "PARTY",
+          "does": "Sends the talk sound to the party line, where all members hear each other.",
+          "match": [
+            "to_PARTY"
+          ]
+        },
+        {
+          "name": "ALL",
+          "does": "Sets the TB1 to TB4 keys and the PARTY key all on, or all off.",
+          "match": [
+            "to_ALL"
+          ]
+        },
+        {
+          "name": "RECEIVERS",
+          "where": "In the drawer under the bottom screw",
+          "does": "Select the input of the line, the OPERATOR microphone and the PRODUCER microphone. The drawer also shows the name of the flow that goes out."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "talk to a talkback bus",
+          "steps": [
+            "Push the bottom screw to open the drawer.",
+            "Pick your microphone at OPERATOR.",
+            "Push the screw again.",
+            "Push TB1.",
+            "Push OPERATOR and speak.",
+            "Turn THRESHOLD until the amber lamp lights on loud words.",
+            "Push OPERATOR again when you are ready."
+          ],
+          "result": "The listeners of bus TB1 hear you, and they hear nothing after you close the microphone."
+        },
+        {
+          "title": "give a line its program sound",
+          "steps": [
+            "Click LINE until it shows the line that you want.",
+            "Click the CUE screen and pick PROGRAM or an input.",
+            "Push CUE.",
+            "Turn CUE level to a comfortable level."
+          ],
+          "result": "The person on the line hears the program, and the TX lamp lights."
+        },
+        {
+          "title": "put a slate on a recording",
+          "steps": [
+            "Push the key of the bus that goes to the recorder.",
+            "Push SLATE.",
+            "Push OPERATOR and say the title and the take.",
+            "Push OPERATOR and SLATE again."
+          ],
+          "result": "The recording has your voice with a low tone below it."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "OPERATOR is in, but nobody hears you.",
+          "cause": "No destination key is in, or no microphone is picked.",
+          "remedy": "Push TB1, PARTY or another destination. Then look at OPERATOR in the drawer."
+        },
+        {
+          "sign": "The CUE key is in, but the line is silent.",
+          "cause": "The CUE screen shows an input that has no sound, or the CUE level is down.",
+          "remedy": "Pick PROGRAM at the CUE screen and turn the level up."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ],
+      "notes": [
+        "The microphone keys and SLATE are off at the start.",
+        "There are two talk stations, one for each super panel."
+      ]
+    },
+    {
+      "model": "M7888",
+      "name": "Super Panel",
+      "purpose": "The M7888 gives one line eight pairs of keys, so that one person can reach many places. Use it to talk to and listen to other lines, panels, turrets and buses.",
+      "works": "Each pair of keys has a red screen that shows its target. The upper key talks to the target and the lower key listens to it. The keys work for the line that the M451 beside the panel shows at LINE. The keys are in groups, and BACK and NEXT change between the groups. You can give each key another target and each group a name.",
+      "controls": [
+        {
+          "name": "BACK and NEXT",
+          "does": "Show the other group of keys. A key lights when the other group has a key that is in.",
+          "match": [
+            "[data-ir-key=\"page_back\"], [data-ir-key=\"page_next\"]"
+          ]
+        },
+        {
+          "name": "GROUP",
+          "does": "Shows the name of the group, 8 characters at most. Click it to write a name. It turns green while a TALK key of the group is open.",
+          "match": [
+            ".coms-sp1"
+          ]
+        },
+        {
+          "name": "Key screens",
+          "does": "Show the target of each pair of keys. Click a screen to give the keys another target. A name turns green while its TALK key is open.",
+          "match": [
+            ".coms-assign"
+          ]
+        },
+        {
+          "name": "TALK",
+          "does": "Is the upper key of a pair. It sends the sound of your line to the target and stays in.",
+          "match": [
+            "[data-ir-key^=\"to_\"], [data-ir-key=\"talk_all\"]"
+          ]
+        },
+        {
+          "name": "LISTEN",
+          "does": "Is the lower key of a pair. It brings the sound of the target to your line and stays in.",
+          "match": [
+            "[data-ir-key^=\"from_\"], [data-ir-key=\"listen_all\"]"
+          ]
+        },
+        {
+          "name": "PARTY",
+          "does": "Puts your own line on the party line. It is the upper white key.",
+          "match": [
+            "party"
+          ]
+        },
+        {
+          "name": "Own TALK",
+          "does": "Sends the talk sound of the M451 down your own line. It is the lower white key.",
+          "match": [
+            "talk"
+          ]
+        },
+        {
+          "name": "Masking tape",
+          "does": "Holds your own words. Click it to write on it, to colour it or to draw on it.",
+          "match": [
+            ".coms-tape"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "talk with another line",
+          "steps": [
+            "Click LINE on the M451 until it shows your line.",
+            "Find the screen of the other line.",
+            "Push the upper key below that screen and speak.",
+            "Push the lower key to hear the answer.",
+            "Push the two keys again when you are ready."
+          ],
+          "result": "The name of the other line is green while you talk to it."
+        },
+        {
+          "title": "give a key another target",
+          "steps": [
+            "Click the red screen of the key.",
+            "Pick a group, for example TURRETS.",
+            "Pick the target.",
+            "Write a word on the masking tape if you want one."
+          ],
+          "result": "The screen shows the new target, and the two keys below it work for that target."
+        },
+        {
+          "title": "find a key that you left open",
+          "steps": [
+            "Look at BACK and NEXT.",
+            "Push the one that is lit.",
+            "Find the green name.",
+            "Push its TALK key again."
+          ],
+          "result": "The name is no longer green and the path is closed."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "A pair of keys does nothing and the screen shows a dash.",
+          "cause": "The keys have no target.",
+          "remedy": "Click the screen and pick a target."
+        },
+        {
+          "sign": "The LISTEN key of a target does nothing.",
+          "cause": "The target is only a destination, for example a zone, and gives no sound.",
+          "remedy": "Use its TALK key only."
+        },
+        {
+          "sign": "You hear another person than the one you called.",
+          "cause": "The panel works for another line.",
+          "remedy": "Look at LINE on the M451 and click it until it shows your line."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    },
+    {
+      "model": "M5040R",
+      "name": "Intercom ANC Receiver",
+      "purpose": "The M5040R shows every text message of the intercom on one screen. Use it to see who wrote what, and when.",
+      "works": "Messages travel as ANC (ancillary data, which is data beside the picture and the sound). The Audio Tap receives them for all turrets and panels. The screen shows the name and the time in yellow and the words in red. The newest message is at the bottom. You write an answer at the message screen of a turret or a line panel.",
+      "controls": [
+        {
+          "name": "Message log",
+          "does": "Shows the messages, the newest at the bottom. Without a message it shows how many PANELS are CONNECTED.",
+          "match": [
+            "[data-coms-anclog]"
+          ]
+        },
+        {
+          "name": "MATRIX →",
+          "does": "Goes to the talk crosspoints on the M712M.",
+          "match": [
+            "[data-coms-jump]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "read a message and answer it",
+          "steps": [
+            "Read the yellow name and the red words on the log.",
+            "Go to an M7886 turret or an M7880 line panel.",
+            "Touch its message screen.",
+            "Pick the group and the person.",
+            "Write the words in REPLY.",
+            "Push SEND."
+          ],
+          "result": "Your words show on the screen of that person and at the bottom of the log."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The log shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        },
+        {
+          "sign": "The log shows UPDATE THE TAP.",
+          "cause": "The Audio Tap is too old for the messages.",
+          "remedy": "Install the newest Audio Tap."
+        },
+        {
+          "sign": "The log shows PANELS CONNECTED but no message.",
+          "cause": "Nobody sent a message since the start.",
+          "remedy": "Send a test message from a turret."
+        }
+      ]
+    },
+    {
+      "model": "M712M",
+      "name": "Talk Matrix",
+      "purpose": "The M712M shows every talk path of the intercom as a grid. Use it to make a path that no key has, to set its level, or to see all paths together.",
+      "works": "Each row is a source and each column is a destination. The point where they meet is a crosspoint. A lit crosspoint is a path that is on, and it has its own level. The keys of the panels and the matrix set the same paths, so each shows what the other did. The matrix has two modules: the first has the talk station, the program, the lines and the panels as rows. The second has the turrets and the router outputs.",
+      "controls": [
+        {
+          "name": "Destinations",
+          "does": "Are the columns: talkback buses, lines, panels, turrets, party line, IFB (interrupted foldback, program sound that talk can interrupt), AUX buses and zones. A bar at each head shows its level.",
+          "match": [
+            ".coms-matrix [data-dst-head]"
+          ]
+        },
+        {
+          "name": "Sources",
+          "does": "Are the rows. A bar at each head shows the level of the source.",
+          "match": [
+            ".coms-matrix [data-src-head]"
+          ]
+        },
+        {
+          "name": "Crosspoint",
+          "does": "Turns a path on or off with a click. Drag it up or down, or use the wheel, to set its level from −60 to +10 dB. A double-click sets 0 dB.",
+          "match": [
+            "[data-xp]"
+          ]
+        },
+        {
+          "name": "← PANELS",
+          "where": "On the second module, Turrets · Router",
+          "does": "Goes back to the panels."
+        },
+        {
+          "name": "PROGRAM",
+          "where": "In the drawer under the bottom screw of the first module",
+          "does": "Selects the program sound of the PROGRAM row and of the CUE keys."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "make a path between two lines",
+          "steps": [
+            "Find the row of the line that speaks.",
+            "Go along the row to the column of the line that listens.",
+            "Click the crosspoint."
+          ],
+          "result": "The crosspoint lights and the second line hears the first."
+        },
+        {
+          "title": "make one path softer",
+          "steps": [
+            "Find the crosspoint of the path.",
+            "Put the pointer on it.",
+            "Turn the wheel down, 1 dB for each notch.",
+            "Read the level in the crosspoint."
+          ],
+          "result": "Only this path is softer. The other paths of the source keep their level."
+        },
+        {
+          "title": "send talk to a loudspeaker zone",
+          "steps": [
+            "Find the row TALK.",
+            "Go along it to the ZONE column that you want.",
+            "Click the crosspoint.",
+            "Open a microphone on the M451 and speak.",
+            "Click the crosspoint again when you are ready."
+          ],
+          "result": "Your voice comes out in that zone only."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "A crosspoint is lit but the listener hears nothing.",
+          "cause": "The source gives no sound, or the level of the crosspoint is very low.",
+          "remedy": "Look at the bar of the source. Then double-click the crosspoint for 0 dB and make sure that it is lit."
+        },
+        {
+          "sign": "A member of the party line does not hear the own voice.",
+          "cause": "The party line takes the own voice away for each member.",
+          "remedy": "This is correct. Do nothing."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ],
+      "notes": [
+        "A path into an IFB is always heard and also lowers its program."
+      ]
+    },
+    {
+      "model": "M405F",
+      "name": "Test Meters",
+      "purpose": "The M405F puts four needles on any points of the intercom. Use it to find where a sound stops.",
+      "works": "Each module has two VU meters (volume unit meters), one above the other. The screen beside a meter shows what the meter reads. You can pick a bus, a line, a panel, a turret, an IFB or a router output. Of a line, RX is what comes back and TX is what goes out. The meters only listen, so they change nothing.",
+      "controls": [
+        {
+          "name": "Meter screens",
+          "does": "Show the point that each meter reads. Click a screen to pick another point. They start on TB1 to TB4.",
+          "match": [
+            ".coms-test"
+          ]
+        },
+        {
+          "name": "VU meters",
+          "does": "Show the level of the picked point. 0 VU is −18 dBFS.",
+          "match": [
+            "[data-ir-vu]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "find where a voice stops",
+          "steps": [
+            "Click the first screen and pick the RX of the line that speaks.",
+            "Click the second screen and pick the TX of the line that must hear it.",
+            "Ask the person to speak.",
+            "Compare the two needles."
+          ],
+          "result": "If only the first needle moves, the path between the lines is off. If no needle moves, the input is silent."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "No needle moves.",
+          "cause": "The picked points are silent, or the Audio Tap does not run.",
+          "remedy": "Pick PROGRAM of the M451 as a test. If its needle stays still too, start the Ward-Beck Audio Tap."
+        },
+        {
+          "sign": "The needle moves, but the listener hears nothing.",
+          "cause": "The sound reaches the point, but the listener takes another flow.",
+          "remedy": "Look at the input of the listener."
+        }
+      ],
+      "notes": [
+        "This browser keeps your picks."
+      ]
+    },
+    {
+      "model": "M7003",
+      "name": "MICROCOM III",
+      "purpose": "The M7003 is the setup program for a large intercom matrix. Use it to give each key of each panel its target, for up to 150 productions of 64 ports.",
+      "works": "The screen works as a computer program of 1993: a menu bar, lists and function keys. You change a copy of the setup first. Data Transfer then puts the copy into the matrix. The matrix runs in the Audio Tap, or in this browser when there is no Tap. The status panel shows which one at Matrix Engine.",
+      "controls": [
+        {
+          "name": "MASTER CONTROL",
+          "does": "Selects the venue that the keys of the MASTER CONTROL panel reach. The list has sports, places and venues.",
+          "match": [
+            "MASTER CONTROL controls",
+            "[data-mc3-venue]"
+          ]
+        },
+        {
+          "name": "MICROCOM III screen",
+          "does": "Is the program, 80 characters by 25 rows. Click it, then type.",
+          "match": [
+            ".mc3-canvas"
+          ]
+        },
+        {
+          "name": "F1 to F10",
+          "where": "On your keyboard",
+          "does": "Are the function keys: F1 gives help, F2 a list, F3 the attribute of a key, F9 applies one station, and F10 saves. Alt with 1 to 0 does the same."
+        },
+        {
+          "name": "ESC",
+          "where": "On your keyboard",
+          "does": "Stops what you do and goes back one step."
+        },
+        {
+          "name": "Alt+P",
+          "where": "On your keyboard",
+          "does": "Selects the production."
+        },
+        {
+          "name": "Shift+F7",
+          "where": "On your keyboard",
+          "does": "Prints: the browser downloads a text file."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "give a key a new target",
+          "steps": [
+            "Click the screen.",
+            "Push Alt+P and pick the production.",
+            "Open Terminal Assignments, then Assignment Edit.",
+            "Pick the station and move to the key.",
+            "Push F2 and pick the target from the list.",
+            "Push F3 and set talk, listen or both.",
+            "Push F10 to save."
+          ],
+          "result": "The status panel shows Pending: YES. The matrix does not have the change yet."
+        },
+        {
+          "title": "send your changes to the matrix",
+          "steps": [
+            "Make sure that the status panel shows Pending: YES.",
+            "Push ESC until you see the menu bar.",
+            "Open Data Transfer.",
+            "Pick Whole Production.",
+            "Push Enter to start the transfer."
+          ],
+          "result": "The panels use the new keys, and Pending no longer shows YES."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "You type, but nothing happens.",
+          "cause": "The screen does not have the keyboard.",
+          "remedy": "Click the screen, then type."
+        },
+        {
+          "sign": "A function key does something in the browser.",
+          "cause": "The browser takes that key first.",
+          "remedy": "Use Alt with a digit: Alt+1 for F1, up to Alt+0 for F10."
+        },
+        {
+          "sign": "A saved change does not work on the panels.",
+          "cause": "F10 saves the copy only.",
+          "remedy": "Open Data Transfer and send the change."
+        }
+      ]
+    },
+    {
+      "model": "M7886",
+      "name": "Announcer Turret",
+      "purpose": "The M7886 is the desk unit of an announcer. It opens the microphone, talks to the control room and sets the levels of the loudspeaker and the headset.",
+      "works": "ON opens the microphone for program and OFF closes it. TALKBACK sends the voice to the intercom only while you hold it. While the microphone is open or TALKBACK is held, the loudspeaker goes down by the value of DIM. Its sound then does not go back into the microphone. The headset does not go down. The microphone goes through the gate, the equaliser and the compressor beside the turret.",
+      "controls": [
+        {
+          "name": "TIMER A and TIMER B",
+          "does": "Show the counts of the two timers. The tape above each count holds your own words.",
+          "match": [
+            "[data-coms-timer]"
+          ]
+        },
+        {
+          "name": "Caption strip",
+          "does": "Is the remote control of the captioner. Its key turns the captions on or off, its lamp shows that they run, and its glass shows the last words.",
+          "match": [
+            ".c304"
+          ]
+        },
+        {
+          "name": "Name screen",
+          "does": "Shows the name of the turret in yellow, 16 characters at most. Click it to write a name.",
+          "match": [
+            ".coms-name",
+            ".coms-yellow"
+          ]
+        },
+        {
+          "name": "RX",
+          "does": "Lights green while the microphone gives sound above −50 dBFS. Click it to pick the microphone.",
+          "match": [
+            ".coms-rx-hit"
+          ]
+        },
+        {
+          "name": "ON",
+          "does": "Opens the microphone. The key stays in.",
+          "match": [
+            "mic_on"
+          ]
+        },
+        {
+          "name": "OFF",
+          "does": "Closes the microphone.",
+          "match": [
+            "mic_off"
+          ]
+        },
+        {
+          "name": "TALKBACK",
+          "does": "Talks to the intercom while you hold it. The space bar and Enter do the same when the key has the keyboard.",
+          "match": [
+            "talkback"
+          ]
+        },
+        {
+          "name": "DIM",
+          "does": "Sets how much the loudspeaker goes down while the microphone is open or TALKBACK is held, from −60 to 0 dB. It starts at −20 dB.",
+          "match": [
+            "dim_db"
+          ]
+        },
+        {
+          "name": "SPEAKER LEVEL",
+          "does": "Sets the loudspeaker, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "spk_db"
+          ]
+        },
+        {
+          "name": "HEADSET L",
+          "does": "Sets the left side of the headset, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "hs_l_db"
+          ]
+        },
+        {
+          "name": "HEADSET R",
+          "does": "Sets the right side of the headset in the same way.",
+          "match": [
+            "hs_r_db"
+          ]
+        },
+        {
+          "name": "Masking tape",
+          "does": "Holds your own words. Click it to write on it, to colour it or to draw on it.",
+          "match": [
+            ".coms-tape"
+          ]
+        },
+        {
+          "name": "Message screen",
+          "does": "Shows the last message of the intercom. Touch it for the history and to write a reply.",
+          "match": [
+            ".coms-anc"
+          ]
+        },
+        {
+          "name": "C2PA line",
+          "does": "Shows if the sound of the microphone has content credentials. C2PA is a standard that signs where a recording comes from.",
+          "match": [
+            "Content credentials",
+            "C2PA NOT VERIFIED"
+          ]
+        },
+        {
+          "name": "ANNOUNCER MIC",
+          "where": "In the drawer under the bottom screw",
+          "does": "Selects the microphone. The drawer also shows the flow that the announcer hears."
+        },
+        {
+          "name": "POP OUT",
+          "where": "In the drawer under the bottom screw",
+          "does": "Opens the turret in its own window."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "go on air and come off",
+          "steps": [
+            "Click RX and pick your microphone.",
+            "Speak and make sure that RX lights.",
+            "Push ON.",
+            "Read your text.",
+            "Push OFF."
+          ],
+          "result": "The tally light is red while the microphone is open and green after OFF."
+        },
+        {
+          "title": "speak to the control room off air",
+          "steps": [
+            "Push OFF so that the microphone is closed.",
+            "Hold TALKBACK.",
+            "Speak.",
+            "Release TALKBACK."
+          ],
+          "result": "The control room hears you, and the tally light is yellow while you hold the key."
+        },
+        {
+          "title": "stop a howl from the loudspeaker",
+          "steps": [
+            "Turn SPEAKER LEVEL down.",
+            "Push ON and speak.",
+            "Turn DIM down until the howl is gone.",
+            "Turn SPEAKER LEVEL up to a comfortable level."
+          ],
+          "result": "The loudspeaker is soft while you speak and comes back after OFF."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "RX stays dark when you speak.",
+          "cause": "No microphone is picked, or it gives no sound.",
+          "remedy": "Click RX and pick another input."
+        },
+        {
+          "sign": "The microphone is closed after a restart.",
+          "cause": "The Audio Tap starts each turret with its microphone off.",
+          "remedy": "Push ON again."
+        },
+        {
+          "sign": "The loudspeaker gets softer by itself.",
+          "cause": "The microphone is open, so DIM works.",
+          "remedy": "Push OFF, or turn DIM nearer to 0 dB."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    },
+    {
+      "model": "M755",
+      "name": "Tally",
+      "purpose": "The M755 is the light beside an announcer. It shows if the microphone is closed, on air or on talkback, and it can blink to catch the eye.",
+      "works": "The light follows the turret of the same number. The FLICK key makes the light blink in every window that shows it.",
+      "controls": [
+        {
+          "name": "Name tape",
+          "does": "Shows the name of the turret until you write other words. Click it to write.",
+          "match": [
+            ".coms-tape"
+          ]
+        },
+        {
+          "name": "Tally light",
+          "does": "Is green when the microphone is off. It is red when the microphone is ON or on program over NDI. It is yellow during TALKBACK.",
+          "match": [
+            ".coms-tally"
+          ]
+        },
+        {
+          "name": "FLICK",
+          "does": "Makes the light blink while you hold it. A short push gives at least three blinks. It stops after 30 s.",
+          "match": [
+            "flick"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "give an announcer a silent signal",
+          "steps": [
+            "Tell the announcer before the show what the signal means.",
+            "Find the tally with the name of the announcer.",
+            "Push FLICK."
+          ],
+          "result": "The light blinks at least three times at the announcer. No sound goes out."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The light is red, but the key ON of the turret is out.",
+          "cause": "The voice is on program over NDI.",
+          "remedy": "Take the voice off program at the switcher that uses the NDI feed."
+        },
+        {
+          "sign": "The light stays dark.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    },
+    {
+      "model": "M7880",
+      "name": "Line Panel",
+      "purpose": "The M7880 is a full intercom panel for one person. It has nine pairs of keys, a message screen and captions, and it can stand in its own window.",
+      "works": "The panel has its own input and output. Each pair of keys has a name on a red screen: the upper key talks and the lower key listens. The pairs reach panels 1 to 8 and ALL until you give them other targets. The white pair of the own panel is different: PARTY is above and TALK is below. There are eight panels, and all controls are on the face.",
+      "controls": [
+        {
+          "name": "TALK level",
+          "does": "Sets the level of the talk sound that goes to the panel, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "talk_db"
+          ]
+        },
+        {
+          "name": "CUE level",
+          "does": "Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "cue_db"
+          ]
+        },
+        {
+          "name": "RX",
+          "does": "Lights green while sound above −50 dBFS comes back. Click it to select the input.",
+          "match": [
+            ".coms-rx-hit"
+          ]
+        },
+        {
+          "name": "TX",
+          "does": "Lights red while sound above −50 dBFS goes out.",
+          "match": [
+            "transmitting"
+          ]
+        },
+        {
+          "name": "Name screen",
+          "does": "Shows the name of the panel in yellow, 16 characters at most. Click it to write a name.",
+          "match": [
+            ".coms-name"
+          ]
+        },
+        {
+          "name": "CUE",
+          "does": "Sends the cue sound out. The key stays in.",
+          "match": [
+            "cue"
+          ]
+        },
+        {
+          "name": "CUE screen",
+          "does": "Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select.",
+          "match": [
+            "[data-coms-pick*=\"cue\"]"
+          ]
+        },
+        {
+          "name": "Caption strip",
+          "does": "Is the remote control of the captioner. Its key turns the captions on or off, its lamp shows that they run, and its glass shows the last words.",
+          "match": [
+            ".c304"
+          ]
+        },
+        {
+          "name": "Key screens",
+          "does": "Show three names each. Click a name to give its keys another target.",
+          "match": [
+            ".coms-assign"
+          ]
+        },
+        {
+          "name": "TALK",
+          "does": "Is the upper key of a pair. It sends the sound of this panel to the target and stays in.",
+          "match": [
+            "[data-ir-key^=\"to_\"], [data-ir-key=\"talk_all\"]"
+          ]
+        },
+        {
+          "name": "LISTEN",
+          "does": "Is the lower key of a pair. It brings the sound of the target to this panel and stays in.",
+          "match": [
+            "[data-ir-key^=\"from_\"], [data-ir-key=\"listen_all\"]"
+          ]
+        },
+        {
+          "name": "PARTY",
+          "does": "Puts this panel on the party line.",
+          "match": [
+            "party"
+          ]
+        },
+        {
+          "name": "Own TALK",
+          "does": "Sends the talk sound of the M451 to this panel.",
+          "match": [
+            "talk"
+          ]
+        },
+        {
+          "name": "Masking tape",
+          "does": "Holds your own words. Click it to write on it, to colour it or to draw on it.",
+          "match": [
+            ".coms-tape"
+          ]
+        },
+        {
+          "name": "Message screen",
+          "does": "Shows the last message of the intercom. Touch it for the history and to write a reply.",
+          "match": [
+            ".coms-anc"
+          ]
+        },
+        {
+          "name": "POP OUT",
+          "does": "Opens this panel alone in its own window with its own address.",
+          "match": [
+            ".coms-popout-face"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "give a person their own panel",
+          "steps": [
+            "Click the yellow screen and write the name of the person.",
+            "Click RX and pick the microphone of the person.",
+            "Push POP OUT.",
+            "Move the new window to the screen of the person."
+          ],
+          "result": "The person sees only this panel, and the RX lamp lights when the person speaks."
+        },
+        {
+          "title": "call all panels",
+          "steps": [
+            "Find the name ALL.",
+            "Push the upper key below ALL.",
+            "Speak.",
+            "Push the key again."
+          ],
+          "result": "Every panel hears you while the name ALL is green."
+        },
+        {
+          "title": "send a text message",
+          "steps": [
+            "Touch the message screen.",
+            "Pick the group and the person.",
+            "Write your words in REPLY.",
+            "Push SEND."
+          ],
+          "result": "The words show on the message screen of that person."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The other person does not hear you.",
+          "cause": "RX is dark, so your microphone gives no sound.",
+          "remedy": "Click RX and pick another input."
+        },
+        {
+          "sign": "You still hear a panel after the call.",
+          "cause": "Its LISTEN key is in.",
+          "remedy": "Push the lower key of that panel again."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    },
+    {
+      "model": "M7887",
+      "name": "Coms Line",
+      "purpose": "The M7887 is the panel for one coms line, for example a remote site or a telephone hybrid. It sets what the line gets, shows what comes back, and connects the line to others.",
+      "works": "It has three pairs of keys at a time, on three pages. The upper key of a pair talks and the lower key listens. The TALK and CUE knobs set what goes down the line. The module is narrow, so its key screen has two uses: a tap turns the page and a hold gives a key another target.",
+      "controls": [
+        {
+          "name": "Name screen",
+          "does": "Shows the name of the line in yellow, 10 characters at most. Click it to write a name. This browser keeps the name.",
+          "match": [
+            ".coms-name"
+          ]
+        },
+        {
+          "name": "RX",
+          "does": "Lights green while sound above −50 dBFS comes back. Click it to select the input.",
+          "match": [
+            ".coms-rx-hit"
+          ]
+        },
+        {
+          "name": "TX",
+          "does": "Lights red while sound above −50 dBFS goes out.",
+          "match": [
+            "transmitting"
+          ]
+        },
+        {
+          "name": "TALK level",
+          "does": "Sets the level of the talk sound that goes down the line, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "talk_db"
+          ]
+        },
+        {
+          "name": "CUE level",
+          "does": "Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB.",
+          "match": [
+            "cue_db"
+          ]
+        },
+        {
+          "name": "NDI",
+          "does": "Sends lines 1 to 4 out as NDI (a video network standard that also carries sound), and takes the return from NDI. NDI TX and NDI RX have the number of the line.",
+          "match": [
+            "ndi"
+          ]
+        },
+        {
+          "name": "CUE",
+          "does": "Sends the cue sound out. The key stays in.",
+          "match": [
+            "cue"
+          ]
+        },
+        {
+          "name": "CUE screen",
+          "does": "Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select.",
+          "match": [
+            "[data-coms-pick*=\"cue\"]"
+          ]
+        },
+        {
+          "name": "BACK and NEXT",
+          "does": "Show the three keys before or after. A key lights when its page has a key that is in.",
+          "match": [
+            "[data-ir-key=\"page_back\"], [data-ir-key=\"page_next\"]"
+          ]
+        },
+        {
+          "name": "Key screen",
+          "does": "Shows the names of the three pairs. Tap it for the next page. Hold a name for 0.5 s, or right-click it, to pick another target.",
+          "match": [
+            ".coms-assign"
+          ]
+        },
+        {
+          "name": "TALK",
+          "does": "Is the upper key of a pair. It sends the sound of this line to the target and stays in.",
+          "match": [
+            "[data-ir-key^=\"to_\"], [data-ir-key=\"talk_all\"]"
+          ]
+        },
+        {
+          "name": "LISTEN",
+          "does": "Is the lower key of a pair. It brings the sound of the target to this line and stays in.",
+          "match": [
+            "[data-ir-key^=\"from_\"], [data-ir-key=\"listen_all\"]"
+          ]
+        },
+        {
+          "name": "PARTY",
+          "does": "Puts this line on the party line.",
+          "match": [
+            "party"
+          ]
+        },
+        {
+          "name": "Own TALK",
+          "does": "Sends the talk sound of the M451 down this line.",
+          "match": [
+            "talk"
+          ]
+        },
+        {
+          "name": "Masking tape",
+          "does": "Holds your own words. Click it to write on it, to colour it or to draw on it.",
+          "match": [
+            ".coms-tape"
+          ]
+        },
+        {
+          "name": "LINE RX",
+          "where": "In the drawer under the bottom screw",
+          "does": "Selects the input of the line, the same as a click on RX."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "connect a remote site",
+          "steps": [
+            "Click the yellow screen and write the name of the site.",
+            "Click RX and pick the feed that comes from the site.",
+            "Ask the site to speak and look at RX.",
+            "Push the white TALK key.",
+            "Open a microphone on the M451 and speak."
+          ],
+          "result": "RX lights when the site speaks, TX lights when you speak, and the site hears you."
+        },
+        {
+          "title": "let two lines hear each other",
+          "steps": [
+            "Push NEXT until you see the name of the other line.",
+            "Push the upper key below it.",
+            "Push the lower key below it."
+          ],
+          "result": "The two lines are connected in both directions."
+        },
+        {
+          "title": "send the program down the line",
+          "steps": [
+            "Click the CUE screen and pick PROGRAM.",
+            "Push CUE.",
+            "Turn CUE level until the site tells you that the level is correct."
+          ],
+          "result": "The site hears the program."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "NDI does not work on this line.",
+          "cause": "Only lines 1 to 4 have an NDI key.",
+          "remedy": "Use one of lines 1 to 4 for the NDI feed."
+        },
+        {
+          "sign": "BACK or NEXT is lit and you do not know why.",
+          "cause": "A key on that page is in.",
+          "remedy": "Push the lit key, find the key that is in, and push it again."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    },
+    {
+      "model": "M7889",
+      "name": "Headphone Interrupt",
+      "purpose": "The M7889 makes an IFB (interrupted foldback): the program in the ear of a presenter, which goes down when a director speaks. Each of the eight modules makes one IFB.",
+      "works": "The program plays until talk arrives on one of the five buses of the interrupt order. The module opens the first bus that has talk above −40 dBFS and lowers the program. The program goes down in 10 ms. After the talk, the bus stays open for 0.5 s and the program comes back in 0.5 s. The result is a flow that you send to the ear of the presenter.",
+      "controls": [
+        {
+          "name": "INTERRUPT ORDER",
+          "does": "Shows five buses, the most important at the top. Click a screen to pick another bus. Only the first open bus is heard.",
+          "match": [
+            ".coms-order"
+          ]
+        },
+        {
+          "name": "Gate lamps",
+          "does": "Light green beside a bus that has talk.",
+          "match": [
+            "[data-ir-lamp^=\"open\"]"
+          ]
+        },
+        {
+          "name": "PROGRAM DOWN",
+          "does": "Sets how much the program goes down, from −40 to 0 dB. It starts at −24 dB.",
+          "match": [
+            "depth_db"
+          ]
+        },
+        {
+          "name": "INTERRUPT",
+          "does": "Lights amber while talk interrupts the program.",
+          "match": [
+            "interrupting"
+          ]
+        },
+        {
+          "name": "RET",
+          "does": "Lights green while the presenter gives sound on the return.",
+          "match": [
+            "return"
+          ]
+        },
+        {
+          "name": "IFB PROGRAM",
+          "where": "In the drawer under the bottom screw",
+          "does": "Selects the program sound of the presenter."
+        },
+        {
+          "name": "IFB RETURN",
+          "where": "In the drawer under the bottom screw",
+          "does": "Selects the sound that comes back from the presenter."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "set up the ear of a presenter",
+          "steps": [
+            "Push the bottom screw to open the drawer.",
+            "Pick the program at IFB PROGRAM.",
+            "Read the name of the flow that goes out.",
+            "Push the screw again.",
+            "Send that flow to the earpiece of the presenter.",
+            "Click the first screen and pick the bus of the director."
+          ],
+          "result": "The presenter hears the program, and the voice of the director lowers it."
+        },
+        {
+          "title": "set how loud the program stays below a voice",
+          "steps": [
+            "Ask the director to speak.",
+            "Look for the amber INTERRUPT lamp.",
+            "Turn PROGRAM DOWN until the presenter understands each word."
+          ],
+          "result": "The words are clear and the presenter still hears the program."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The director speaks, but INTERRUPT stays dark.",
+          "cause": "The bus of the director is not in the order, or its level is below −40 dBFS.",
+          "remedy": "Pick the bus on one of the five screens. Then make the talk louder at the M451."
+        },
+        {
+          "sign": "The presenter hears one voice, but not the second.",
+          "cause": "A bus higher in the order is open.",
+          "remedy": "Put the more important bus at the top."
+        },
+        {
+          "sign": "The program goes down, but no lamp in the order lights.",
+          "cause": "A crosspoint of the M712M goes straight into this IFB.",
+          "remedy": "Look at the IFB column of the talk matrix and turn the crosspoint off."
+        },
+        {
+          "sign": "The face is dark, or a screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap."
+        }
+      ]
+    }
+  ]
+}

@@ -181,6 +181,626 @@ flowchart LR
 The **INTERCOM** of the Ward-Beck XTM: talk from anyone to anyone, over one 48 kHz matrix in the Ward-Beck Audio Tap.
 It has the M451 talkback, 8 coms lines, 8 panels, 8 announcer turrets, 8 headphone interrupts (IFB) and a party bus.
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+- M451 Talkback Module
+- M7888 Super Panel
+- M5040R Intercom ANC Receiver
+- M712M Talk Matrix
+- M405F Test Meters
+- M7003 MICROCOM III
+- M7886 Announcer Turret
+- M755 Tally
+- M7880 Line Panel
+- M7887 Coms Line
+- M7889 Headphone Interrupt
+
+### M451 Talkback Module
+
+#### What it is for
+
+The M451 is the talk station of the operator and the producer. Use it to speak to the four talkback buses, to the party line and to one coms line.
+
+#### How it works
+
+The two microphones go through one compressor and one level knob. The result goes to each destination whose key is in. The upper part of the face belongs to one coms line: it sets what that line gets and shows what comes back. The super panel beside it works for the same line. The Audio Tap mixes all the sound, and each bus is a flow that other modules can take.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Name screen** | Shows the name of the line in yellow, 10 characters at most. Click it to write a name. This browser keeps the name. |
+| 2 | **RX** | Lights green while sound above −50 dBFS comes back. Click it to select the input. |
+| 3 | **TX** | Lights red while sound above −50 dBFS goes out. |
+| 4 | **TALK** | Sets the level of the talk sound that goes out, from −∞ to +10 dB. It starts at 0 dB. |
+| 5 | **CUE level** | Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB. |
+| 6 | **NDI** | Sends lines 1 to 4 out as NDI (a video network standard that also carries sound), and takes the return from NDI. NDI TX and NDI RX have the number of the line. |
+| 7 | **CUE** | Sends the cue sound out. The key stays in. |
+| 8 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
+| 9 | **LINE** | Shows which line this station works for. Click it for the next line. It skips the line of the other super panel. |
+| 10 | **OPERATOR** | Opens the operator microphone. The key stays in; push it again to close the microphone. |
+| 11 | **PRODUCER** | Opens the producer microphone in the same way. |
+| 12 | **THRESHOLD** | Sets where the compressor starts, from −40 to 0 dB. It starts at −20 dB. The ratio is 5 to 1. |
+| 13 | **Compressor lamp** | Lights amber while the compressor takes away more than 0.5 dB. |
+| 14 | **LEVEL** | Sets the level after the compressor, from −20 to +10 dB. It starts at 0 dB. |
+| 15 | **SLATE** | Adds a 25 Hz tone at −38 dBFS. An editor can find the tone later on a recording. |
+| 16 | **TB1 to TB4** | Send the talk sound to a talkback bus. Each key stays in. |
+| 17 | **PARTY** | Sends the talk sound to the party line, where all members hear each other. |
+| 18 | **ALL** | Sets the TB1 to TB4 keys and the PARTY key all on, or all off. |
+| 19 | **RECEIVERS** | In the drawer under the bottom screw. Select the input of the line, the OPERATOR microphone and the PRODUCER microphone. The drawer also shows the name of the flow that goes out. |
+
+#### How to talk to a talkback bus
+
+1. Push the bottom screw to open the drawer.
+2. Pick your microphone at OPERATOR.
+3. Push the screw again.
+4. Push TB1.
+5. Push OPERATOR and speak.
+6. Turn THRESHOLD until the amber lamp lights on loud words.
+7. Push OPERATOR again when you are ready.
+
+**Result:** The listeners of bus TB1 hear you, and they hear nothing after you close the microphone.
+
+#### How to give a line its program sound
+
+1. Click LINE until it shows the line that you want.
+2. Click the CUE screen and pick PROGRAM or an input.
+3. Push CUE.
+4. Turn CUE level to a comfortable level.
+
+**Result:** The person on the line hears the program, and the TX lamp lights.
+
+#### How to put a slate on a recording
+
+1. Push the key of the bus that goes to the recorder.
+2. Push SLATE.
+3. Push OPERATOR and say the title and the take.
+4. Push OPERATOR and SLATE again.
+
+**Result:** The recording has your voice with a low tone below it.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| OPERATOR is in, but nobody hears you. | No destination key is in, or no microphone is picked. | Push TB1, PARTY or another destination. Then look at OPERATOR in the drawer. |
+| The CUE key is in, but the line is silent. | The CUE screen shows an input that has no sound, or the CUE level is down. | Pick PROGRAM at the CUE screen and turn the level up. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+#### Good to know
+
+- The microphone keys and SLATE are off at the start.
+- There are two talk stations, one for each super panel.
+
+### M7888 Super Panel
+
+#### What it is for
+
+The M7888 gives one line eight pairs of keys, so that one person can reach many places. Use it to talk to and listen to other lines, panels, turrets and buses.
+
+#### How it works
+
+Each pair of keys has a red screen that shows its target. The upper key talks to the target and the lower key listens to it. The keys work for the line that the M451 beside the panel shows at LINE. The keys are in groups, and BACK and NEXT change between the groups. You can give each key another target and each group a name.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **BACK and NEXT** | Show the other group of keys. A key lights when the other group has a key that is in. |
+| 2 | **GROUP** | Shows the name of the group, 8 characters at most. Click it to write a name. It turns green while a TALK key of the group is open. |
+| 3 | **Key screens** | Show the target of each pair of keys. Click a screen to give the keys another target. A name turns green while its TALK key is open. |
+| 4 | **TALK** | Is the upper key of a pair. It sends the sound of your line to the target and stays in. |
+| 5 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to your line and stays in. |
+| 6 | **PARTY** | Puts your own line on the party line. It is the upper white key. |
+| 7 | **Own TALK** | Sends the talk sound of the M451 down your own line. It is the lower white key. |
+| 8 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
+
+#### How to talk with another line
+
+1. Click LINE on the M451 until it shows your line.
+2. Find the screen of the other line.
+3. Push the upper key below that screen and speak.
+4. Push the lower key to hear the answer.
+5. Push the two keys again when you are ready.
+
+**Result:** The name of the other line is green while you talk to it.
+
+#### How to give a key another target
+
+1. Click the red screen of the key.
+2. Pick a group, for example TURRETS.
+3. Pick the target.
+4. Write a word on the masking tape if you want one.
+
+**Result:** The screen shows the new target, and the two keys below it work for that target.
+
+#### How to find a key that you left open
+
+1. Look at BACK and NEXT.
+2. Push the one that is lit.
+3. Find the green name.
+4. Push its TALK key again.
+
+**Result:** The name is no longer green and the path is closed.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| A pair of keys does nothing and the screen shows a dash. | The keys have no target. | Click the screen and pick a target. |
+| The LISTEN key of a target does nothing. | The target is only a destination, for example a zone, and gives no sound. | Use its TALK key only. |
+| You hear another person than the one you called. | The panel works for another line. | Look at LINE on the M451 and click it until it shows your line. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+### M5040R Intercom ANC Receiver
+
+#### What it is for
+
+The M5040R shows every text message of the intercom on one screen. Use it to see who wrote what, and when.
+
+#### How it works
+
+Messages travel as ANC (ancillary data, which is data beside the picture and the sound). The Audio Tap receives them for all turrets and panels. The screen shows the name and the time in yellow and the words in red. The newest message is at the bottom. You write an answer at the message screen of a turret or a line panel.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Message log** | Shows the messages, the newest at the bottom. Without a message it shows how many PANELS are CONNECTED. |
+| 2 | **MATRIX →** | Goes to the talk crosspoints on the M712M. |
+
+#### How to read a message and answer it
+
+1. Read the yellow name and the red words on the log.
+2. Go to an M7886 turret or an M7880 line panel.
+3. Touch its message screen.
+4. Pick the group and the person.
+5. Write the words in REPLY.
+6. Push SEND.
+
+**Result:** Your words show on the screen of that person and at the bottom of the log.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The log shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+| The log shows UPDATE THE TAP. | The Audio Tap is too old for the messages. | Install the newest Audio Tap. |
+| The log shows PANELS CONNECTED but no message. | Nobody sent a message since the start. | Send a test message from a turret. |
+
+### M712M Talk Matrix
+
+#### What it is for
+
+The M712M shows every talk path of the intercom as a grid. Use it to make a path that no key has, to set its level, or to see all paths together.
+
+#### How it works
+
+Each row is a source and each column is a destination. The point where they meet is a crosspoint. A lit crosspoint is a path that is on, and it has its own level. The keys of the panels and the matrix set the same paths, so each shows what the other did. The matrix has two modules: the first has the talk station, the program, the lines and the panels as rows. The second has the turrets and the router outputs.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Destinations** | Are the columns: talkback buses, lines, panels, turrets, party line, IFB (interrupted foldback, program sound that talk can interrupt), AUX buses and zones. A bar at each head shows its level. |
+| 2 | **Sources** | Are the rows. A bar at each head shows the level of the source. |
+| 3 | **Crosspoint** | Turns a path on or off with a click. Drag it up or down, or use the wheel, to set its level from −60 to +10 dB. A double-click sets 0 dB. |
+| 4 | **← PANELS** | On the second module, Turrets · Router. Goes back to the panels. |
+| 5 | **PROGRAM** | In the drawer under the bottom screw of the first module. Selects the program sound of the PROGRAM row and of the CUE keys. |
+
+#### How to make a path between two lines
+
+1. Find the row of the line that speaks.
+2. Go along the row to the column of the line that listens.
+3. Click the crosspoint.
+
+**Result:** The crosspoint lights and the second line hears the first.
+
+#### How to make one path softer
+
+1. Find the crosspoint of the path.
+2. Put the pointer on it.
+3. Turn the wheel down, 1 dB for each notch.
+4. Read the level in the crosspoint.
+
+**Result:** Only this path is softer. The other paths of the source keep their level.
+
+#### How to send talk to a loudspeaker zone
+
+1. Find the row TALK.
+2. Go along it to the ZONE column that you want.
+3. Click the crosspoint.
+4. Open a microphone on the M451 and speak.
+5. Click the crosspoint again when you are ready.
+
+**Result:** Your voice comes out in that zone only.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| A crosspoint is lit but the listener hears nothing. | The source gives no sound, or the level of the crosspoint is very low. | Look at the bar of the source. Then double-click the crosspoint for 0 dB and make sure that it is lit. |
+| A member of the party line does not hear the own voice. | The party line takes the own voice away for each member. | This is correct. Do nothing. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+#### Good to know
+
+- A path into an IFB is always heard and also lowers its program.
+
+### M405F Test Meters
+
+#### What it is for
+
+The M405F puts four needles on any points of the intercom. Use it to find where a sound stops.
+
+#### How it works
+
+Each module has two VU meters (volume unit meters), one above the other. The screen beside a meter shows what the meter reads. You can pick a bus, a line, a panel, a turret, an IFB or a router output. Of a line, RX is what comes back and TX is what goes out. The meters only listen, so they change nothing.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Meter screens** | Show the point that each meter reads. Click a screen to pick another point. They start on TB1 to TB4. |
+| 2 | **VU meters** | Show the level of the picked point. 0 VU is −18 dBFS. |
+
+#### How to find where a voice stops
+
+1. Click the first screen and pick the RX of the line that speaks.
+2. Click the second screen and pick the TX of the line that must hear it.
+3. Ask the person to speak.
+4. Compare the two needles.
+
+**Result:** If only the first needle moves, the path between the lines is off. If no needle moves, the input is silent.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| No needle moves. | The picked points are silent, or the Audio Tap does not run. | Pick PROGRAM of the M451 as a test. If its needle stays still too, start the Ward-Beck Audio Tap. |
+| The needle moves, but the listener hears nothing. | The sound reaches the point, but the listener takes another flow. | Look at the input of the listener. |
+
+#### Good to know
+
+- This browser keeps your picks.
+
+### M7003 MICROCOM III
+
+#### What it is for
+
+The M7003 is the setup program for a large intercom matrix. Use it to give each key of each panel its target, for up to 150 productions of 64 ports.
+
+#### How it works
+
+The screen works as a computer program of 1993: a menu bar, lists and function keys. You change a copy of the setup first. Data Transfer then puts the copy into the matrix. The matrix runs in the Audio Tap, or in this browser when there is no Tap. The status panel shows which one at Matrix Engine.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **MASTER CONTROL** | Selects the venue that the keys of the MASTER CONTROL panel reach. The list has sports, places and venues. |
+| 2 | **MICROCOM III screen** | Is the program, 80 characters by 25 rows. Click it, then type. |
+| 3 | **F1 to F10** | On your keyboard. Are the function keys: F1 gives help, F2 a list, F3 the attribute of a key, F9 applies one station, and F10 saves. Alt with 1 to 0 does the same. |
+| 4 | **ESC** | On your keyboard. Stops what you do and goes back one step. |
+| 5 | **Alt+P** | On your keyboard. Selects the production. |
+| 6 | **Shift+F7** | On your keyboard. Prints: the browser downloads a text file. |
+
+#### How to give a key a new target
+
+1. Click the screen.
+2. Push Alt+P and pick the production.
+3. Open Terminal Assignments, then Assignment Edit.
+4. Pick the station and move to the key.
+5. Push F2 and pick the target from the list.
+6. Push F3 and set talk, listen or both.
+7. Push F10 to save.
+
+**Result:** The status panel shows Pending: YES. The matrix does not have the change yet.
+
+#### How to send your changes to the matrix
+
+1. Make sure that the status panel shows Pending: YES.
+2. Push ESC until you see the menu bar.
+3. Open Data Transfer.
+4. Pick Whole Production.
+5. Push Enter to start the transfer.
+
+**Result:** The panels use the new keys, and Pending no longer shows YES.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| You type, but nothing happens. | The screen does not have the keyboard. | Click the screen, then type. |
+| A function key does something in the browser. | The browser takes that key first. | Use Alt with a digit: Alt+1 for F1, up to Alt+0 for F10. |
+| A saved change does not work on the panels. | F10 saves the copy only. | Open Data Transfer and send the change. |
+
+### M7886 Announcer Turret
+
+#### What it is for
+
+The M7886 is the desk unit of an announcer. It opens the microphone, talks to the control room and sets the levels of the loudspeaker and the headset.
+
+#### How it works
+
+ON opens the microphone for program and OFF closes it. TALKBACK sends the voice to the intercom only while you hold it. While the microphone is open or TALKBACK is held, the loudspeaker goes down by the value of DIM. Its sound then does not go back into the microphone. The headset does not go down. The microphone goes through the gate, the equaliser and the compressor beside the turret.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **TIMER A and TIMER B** | Show the counts of the two timers. The tape above each count holds your own words. |
+| 2 | **Caption strip** | Is the remote control of the captioner. Its key turns the captions on or off, its lamp shows that they run, and its glass shows the last words. |
+| 3 | **Name screen** | Shows the name of the turret in yellow, 16 characters at most. Click it to write a name. |
+| 4 | **RX** | Lights green while the microphone gives sound above −50 dBFS. Click it to pick the microphone. |
+| 5 | **ON** | Opens the microphone. The key stays in. |
+| 6 | **OFF** | Closes the microphone. |
+| 7 | **TALKBACK** | Talks to the intercom while you hold it. The space bar and Enter do the same when the key has the keyboard. |
+| 8 | **DIM** | Sets how much the loudspeaker goes down while the microphone is open or TALKBACK is held, from −60 to 0 dB. It starts at −20 dB. |
+| 9 | **SPEAKER LEVEL** | Sets the loudspeaker, from −∞ to +10 dB. It starts at 0 dB. |
+| 10 | **HEADSET L** | Sets the left side of the headset, from −∞ to +10 dB. It starts at 0 dB. |
+| 11 | **HEADSET R** | Sets the right side of the headset in the same way. |
+| 12 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
+| 13 | **Message screen** | Shows the last message of the intercom. Touch it for the history and to write a reply. |
+| 14 | **C2PA line** | Shows if the sound of the microphone has content credentials. C2PA is a standard that signs where a recording comes from. |
+| 15 | **ANNOUNCER MIC** | In the drawer under the bottom screw. Selects the microphone. The drawer also shows the flow that the announcer hears. |
+| 16 | **POP OUT** | In the drawer under the bottom screw. Opens the turret in its own window. |
+
+#### How to go on air and come off
+
+1. Click RX and pick your microphone.
+2. Speak and make sure that RX lights.
+3. Push ON.
+4. Read your text.
+5. Push OFF.
+
+**Result:** The tally light is red while the microphone is open and green after OFF.
+
+#### How to speak to the control room off air
+
+1. Push OFF so that the microphone is closed.
+2. Hold TALKBACK.
+3. Speak.
+4. Release TALKBACK.
+
+**Result:** The control room hears you, and the tally light is yellow while you hold the key.
+
+#### How to stop a howl from the loudspeaker
+
+1. Turn SPEAKER LEVEL down.
+2. Push ON and speak.
+3. Turn DIM down until the howl is gone.
+4. Turn SPEAKER LEVEL up to a comfortable level.
+
+**Result:** The loudspeaker is soft while you speak and comes back after OFF.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| RX stays dark when you speak. | No microphone is picked, or it gives no sound. | Click RX and pick another input. |
+| The microphone is closed after a restart. | The Audio Tap starts each turret with its microphone off. | Push ON again. |
+| The loudspeaker gets softer by itself. | The microphone is open, so DIM works. | Push OFF, or turn DIM nearer to 0 dB. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+### M755 Tally
+
+#### What it is for
+
+The M755 is the light beside an announcer. It shows if the microphone is closed, on air or on talkback, and it can blink to catch the eye.
+
+#### How it works
+
+The light follows the turret of the same number. The FLICK key makes the light blink in every window that shows it.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Name tape** | Shows the name of the turret until you write other words. Click it to write. |
+| 2 | **Tally light** | Is green when the microphone is off. It is red when the microphone is ON or on program over NDI. It is yellow during TALKBACK. |
+| 3 | **FLICK** | Makes the light blink while you hold it. A short push gives at least three blinks. It stops after 30 s. |
+
+#### How to give an announcer a silent signal
+
+1. Tell the announcer before the show what the signal means.
+2. Find the tally with the name of the announcer.
+3. Push FLICK.
+
+**Result:** The light blinks at least three times at the announcer. No sound goes out.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The light is red, but the key ON of the turret is out. | The voice is on program over NDI. | Take the voice off program at the switcher that uses the NDI feed. |
+| The light stays dark. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+### M7880 Line Panel
+
+#### What it is for
+
+The M7880 is a full intercom panel for one person. It has nine pairs of keys, a message screen and captions, and it can stand in its own window.
+
+#### How it works
+
+The panel has its own input and output. Each pair of keys has a name on a red screen: the upper key talks and the lower key listens. The pairs reach panels 1 to 8 and ALL until you give them other targets. The white pair of the own panel is different: PARTY is above and TALK is below. There are eight panels, and all controls are on the face.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **TALK level** | Sets the level of the talk sound that goes to the panel, from −∞ to +10 dB. It starts at 0 dB. |
+| 2 | **CUE level** | Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB. |
+| 3 | **RX** | Lights green while sound above −50 dBFS comes back. Click it to select the input. |
+| 4 | **TX** | Lights red while sound above −50 dBFS goes out. |
+| 5 | **Name screen** | Shows the name of the panel in yellow, 16 characters at most. Click it to write a name. |
+| 6 | **CUE** | Sends the cue sound out. The key stays in. |
+| 7 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
+| 8 | **Caption strip** | Is the remote control of the captioner. Its key turns the captions on or off, its lamp shows that they run, and its glass shows the last words. |
+| 9 | **Key screens** | Show three names each. Click a name to give its keys another target. |
+| 10 | **TALK** | Is the upper key of a pair. It sends the sound of this panel to the target and stays in. |
+| 11 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this panel and stays in. |
+| 12 | **PARTY** | Puts this panel on the party line. |
+| 13 | **Own TALK** | Sends the talk sound of the M451 to this panel. |
+| 14 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
+| 15 | **Message screen** | Shows the last message of the intercom. Touch it for the history and to write a reply. |
+| 16 | **POP OUT** | Opens this panel alone in its own window with its own address. |
+
+#### How to give a person their own panel
+
+1. Click the yellow screen and write the name of the person.
+2. Click RX and pick the microphone of the person.
+3. Push POP OUT.
+4. Move the new window to the screen of the person.
+
+**Result:** The person sees only this panel, and the RX lamp lights when the person speaks.
+
+#### How to call all panels
+
+1. Find the name ALL.
+2. Push the upper key below ALL.
+3. Speak.
+4. Push the key again.
+
+**Result:** Every panel hears you while the name ALL is green.
+
+#### How to send a text message
+
+1. Touch the message screen.
+2. Pick the group and the person.
+3. Write your words in REPLY.
+4. Push SEND.
+
+**Result:** The words show on the message screen of that person.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The other person does not hear you. | RX is dark, so your microphone gives no sound. | Click RX and pick another input. |
+| You still hear a panel after the call. | Its LISTEN key is in. | Push the lower key of that panel again. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+### M7887 Coms Line
+
+#### What it is for
+
+The M7887 is the panel for one coms line, for example a remote site or a telephone hybrid. It sets what the line gets, shows what comes back, and connects the line to others.
+
+#### How it works
+
+It has three pairs of keys at a time, on three pages. The upper key of a pair talks and the lower key listens. The TALK and CUE knobs set what goes down the line. The module is narrow, so its key screen has two uses: a tap turns the page and a hold gives a key another target.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Name screen** | Shows the name of the line in yellow, 10 characters at most. Click it to write a name. This browser keeps the name. |
+| 2 | **RX** | Lights green while sound above −50 dBFS comes back. Click it to select the input. |
+| 3 | **TX** | Lights red while sound above −50 dBFS goes out. |
+| 4 | **TALK level** | Sets the level of the talk sound that goes down the line, from −∞ to +10 dB. It starts at 0 dB. |
+| 5 | **CUE level** | Sets the level of the cue sound that goes out, from −∞ to +10 dB. It starts at 0 dB. |
+| 6 | **NDI** | Sends lines 1 to 4 out as NDI (a video network standard that also carries sound), and takes the return from NDI. NDI TX and NDI RX have the number of the line. |
+| 7 | **CUE** | Sends the cue sound out. The key stays in. |
+| 8 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
+| 9 | **BACK and NEXT** | Show the three keys before or after. A key lights when its page has a key that is in. |
+| 10 | **Key screen** | Shows the names of the three pairs. Tap it for the next page. Hold a name for 0.5 s, or right-click it, to pick another target. |
+| 11 | **TALK** | Is the upper key of a pair. It sends the sound of this line to the target and stays in. |
+| 12 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this line and stays in. |
+| 13 | **PARTY** | Puts this line on the party line. |
+| 14 | **Own TALK** | Sends the talk sound of the M451 down this line. |
+| 15 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
+| 16 | **LINE RX** | In the drawer under the bottom screw. Selects the input of the line, the same as a click on RX. |
+
+#### How to connect a remote site
+
+1. Click the yellow screen and write the name of the site.
+2. Click RX and pick the feed that comes from the site.
+3. Ask the site to speak and look at RX.
+4. Push the white TALK key.
+5. Open a microphone on the M451 and speak.
+
+**Result:** RX lights when the site speaks, TX lights when you speak, and the site hears you.
+
+#### How to let two lines hear each other
+
+1. Push NEXT until you see the name of the other line.
+2. Push the upper key below it.
+3. Push the lower key below it.
+
+**Result:** The two lines are connected in both directions.
+
+#### How to send the program down the line
+
+1. Click the CUE screen and pick PROGRAM.
+2. Push CUE.
+3. Turn CUE level until the site tells you that the level is correct.
+
+**Result:** The site hears the program.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| NDI does not work on this line. | Only lines 1 to 4 have an NDI key. | Use one of lines 1 to 4 for the NDI feed. |
+| BACK or NEXT is lit and you do not know why. | A key on that page is in. | Push the lit key, find the key that is in, and push it again. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+
+### M7889 Headphone Interrupt
+
+#### What it is for
+
+The M7889 makes an IFB (interrupted foldback): the program in the ear of a presenter, which goes down when a director speaks. Each of the eight modules makes one IFB.
+
+#### How it works
+
+The program plays until talk arrives on one of the five buses of the interrupt order. The module opens the first bus that has talk above −40 dBFS and lowers the program. The program goes down in 10 ms. After the talk, the bus stays open for 0.5 s and the program comes back in 0.5 s. The result is a flow that you send to the ear of the presenter.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **INTERRUPT ORDER** | Shows five buses, the most important at the top. Click a screen to pick another bus. Only the first open bus is heard. |
+| 2 | **Gate lamps** | Light green beside a bus that has talk. |
+| 3 | **PROGRAM DOWN** | Sets how much the program goes down, from −40 to 0 dB. It starts at −24 dB. |
+| 4 | **INTERRUPT** | Lights amber while talk interrupts the program. |
+| 5 | **RET** | Lights green while the presenter gives sound on the return. |
+| 6 | **IFB PROGRAM** | In the drawer under the bottom screw. Selects the program sound of the presenter. |
+| 7 | **IFB RETURN** | In the drawer under the bottom screw. Selects the sound that comes back from the presenter. |
+
+#### How to set up the ear of a presenter
+
+1. Push the bottom screw to open the drawer.
+2. Pick the program at IFB PROGRAM.
+3. Read the name of the flow that goes out.
+4. Push the screw again.
+5. Send that flow to the earpiece of the presenter.
+6. Click the first screen and pick the bus of the director.
+
+**Result:** The presenter hears the program, and the voice of the director lowers it.
+
+#### How to set how loud the program stays below a voice
+
+1. Ask the director to speak.
+2. Look for the amber INTERRUPT lamp.
+3. Turn PROGRAM DOWN until the presenter understands each word.
+
+**Result:** The words are clear and the presenter still hears the program.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The director speaks, but INTERRUPT stays dark. | The bus of the director is not in the order, or its level is below −40 dBFS. | Pick the bus on one of the five screens. Then make the talk louder at the M451. |
+| The presenter hears one voice, but not the second. | A bus higher in the order is open. | Put the more important bus at the top. |
+| The program goes down, but no lamp in the order lights. | A crosspoint of the M712M goes straight into this IFB. | Look at the IFB column of the talk matrix and turn the crosspoint off. |
+| The face is dark, or a screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap. |
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->
