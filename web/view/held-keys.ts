@@ -7,7 +7,7 @@
  *   `listen_all` of the line panels (M494, M7880, M7888).
  * - `hold_only`: TALKBACK of a turret (M7886). It is on only while held (user, 2026-12-12: "talkback is not latching,
  *   momentary"): a tap must not leave a microphone open.
- * - Unchanged, a click: MIC ON / OFF, SLATE, PARTY, NDI (Network Device Interface), CUE, the page keys.
+ * - Unchanged, a click: the microphone keys ON and OFF, SLATE, PARTY, NDI (Network Device Interface), CUE, the page keys.
  *
  * An ALL key that is let go turns off only the crosspoints that this press turned on: one that was on before stays.
  *
