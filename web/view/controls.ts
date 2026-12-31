@@ -9,11 +9,10 @@
 import { receiverScrewClick, fromT, toT } from '../../../src/modules/insert-rack';
 import { stepSuperLine, superPanelOfLine, superPrefix, superGroup, SUPER_GROUPS } from '../panels/super-panel';
 import { coms, type Kind } from '../coms';
-import { BUSES, decibelsText } from '../names';
+import { decibelsText } from '../names';
 import { flick } from '../panels/tally-panel';
 import { setKeyPage, pageStep, keyPage } from '../keys';
 import { onNdi } from '../panels/line-cells';
-import { others } from '../panels/receivers';
 import { knobOf } from './knobs';
 import { knobDragTravel, wheelTravel } from '../../../src/modules/knob-drag';
 import { ComsDialogsView } from './dialogs';
@@ -47,14 +46,12 @@ export class ComsControlsView extends ComsDialogsView {
     if (!keyButton) return;
     const moduleId = keyButton.dataset.irMod!, key = keyButton.dataset.irKey!, state = coms.state;
     if (moduleId === 'M451') {
-      if (key === 'op_talk' || key === 'prod_talk' || key === 'slate') coms.set({ [key]: !state[key] });
-      else if (key === 'to_ALL') coms.set({ all: !BUSES.every((bus) => coms.crosspoint('TALK', bus).on) });
-      else if (key.startsWith('to_')) { const destination = key.slice(3); coms.set({ xp: { src: 'TALK', dst: destination, on: !coms.crosspoint('TALK', destination).on } }); }
+      // OPERATOR, PRODUCER and the `to_…` keys are held keys (held-keys.ts): a tap latches, a hold is momentary.
+      if (key === 'slate') coms.set({ slate: !state.slate });
     } else if (moduleId.startsWith('M7886.')) {
       const turretNumber = +moduleId.slice(6);
       if (key === 'mic_on' || key === 'mic_off') coms.set({ stn: { n: turretNumber, mic: key === 'mic_on' } });
-      // TALKBACK is momentary: a pointer holds it (drag()), the keyboard while Space / Enter is down (the keydown
-      // below)
+      // TALKBACK is on only while it is held, by a pointer or by Space / Enter (held-keys.ts)
     } else if (moduleId.startsWith('M755.')) {
       // FLICK from the keyboard (a pointer flicks on pointerdown, drag())
       if (key === 'flick' && (clickEvent as MouseEvent).detail === 0) { const turretNumber = +moduleId.slice(5); coms.set({ stn: { n: turretNumber, flick: true } }); coms.set({ stn: { n: turretNumber, flick: false } }); }
@@ -67,19 +64,11 @@ export class ComsControlsView extends ComsDialogsView {
       if ((key === 'page_back' || key === 'page_next') && /^M7888\.\d+\.\d+$/.test(moduleId)) { const [, lineText, moduleText] = moduleId.split('.'), keyModule = +moduleText! - 1, superPanel = superPanelOfLine(+lineText!); setKeyPage(`${superPrefix(superPanel)}${keyModule + 1}`, (superGroup(keyModule, superPanel) + 1) % SUPER_GROUPS); }
       else if (key.startsWith('none_')) { /* an empty cell: its keys do nothing until assigned */ }
       else if (key === 'page_back' || key === 'page_next') setKeyPage(endpoint, pageStep(keyPage(endpoint), key === 'page_next' ? 1 : -1));
-      else if (key === 'talk') coms.set({ xp: { src: 'TALK', dst: endpoint, on: !coms.crosspoint('TALK', endpoint).on } });
+      // `talk`, `to_…`, `from_…`, `talk_all` and `listen_all` are held keys (held-keys.ts)
       else if (key === 'cue') coms.set({ xp: { src: 'PROGRAM', dst: endpoint, on: !coms.crosspoint('PROGRAM', endpoint).on } });
       // NDI: the NDI LINE preset on or off; the Tap sets both sides (`NDI TX` n and the line's receiver `NDI RX` n)
       else if (key === 'ndi') { const lineNumber = +moduleId.split('.')[1]!; coms.set({ ndi_line: { n: lineNumber, on: !onNdi(lineNumber) } }); }
       else if (key === 'party') coms.set({ xp: { src: endpoint, dst: 'PARTY', on: !coms.crosspoint(endpoint, 'PARTY').on } });
-      else if (key === 'talk_all' || key === 'listen_all') {
-        // every other line, one crosspoint each: all on unless all are on already
-        const panelNumber = +endpoint.slice(kind.length), pair = (other: string): [string, string] => (key === 'talk_all' ? [endpoint, other] : [other, endpoint]);
-        const on = !others(kind, panelNumber).every((other) => coms.crosspoint(...pair(other)).on);
-        for (const otherPanel of others(kind, panelNumber)) { const [source, destination] = pair(otherPanel); coms.set({ xp: { src: source, dst: destination, on } }); }
-      }
-      else if (key.startsWith('to_')) { const target = key.slice(3); coms.set({ xp: { src: endpoint, dst: target, on: !coms.crosspoint(endpoint, target).on } }); }
-      else if (key.startsWith('from_')) { const source = key.slice(5); coms.set({ xp: { src: source, dst: endpoint, on: !coms.crosspoint(source, endpoint).on } }); }
     }
     this.render();
   }
@@ -105,7 +94,7 @@ export class ComsControlsView extends ComsDialogsView {
   }
 
   /**
-   * Handles a pointer down: FLICK, TALKBACK and other held keys, and the drag of a knob or of a crosspoint's level.
+   * Handles a pointer down: FLICK, and the drag of a knob or of a crosspoint's level. (The talk keys: held-keys.ts.)
    * Why: the keys that are held and the knobs.
    */
   protected drag(pointerEvent: PointerEvent): void {
@@ -130,19 +119,6 @@ export class ComsControlsView extends ComsDialogsView {
       return;
     }
     if (!coms.online) return;
-    // a station's TALKBACK is momentary (user, 2026-12-12: "talkback is not latching, momentary"; it latched from
-    // 2026-12-10): open while held, shut when let go
-    const talkbackButton = (pointerEvent.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
-    if (talkbackButton) {
-      const turretNumber = +talkbackButton.dataset.irMod!.slice(6);
-      talkbackButton.setPointerCapture(pointerEvent.pointerId);
-      coms.set({ stn: { n: turretNumber, talkback: true } });
-      talkbackButton.classList.add('active');
-      const up = () => { coms.set({ stn: { n: turretNumber, talkback: false } }); talkbackButton.classList.remove('active'); };
-      talkbackButton.addEventListener('pointerup', up, { once: true });
-      talkbackButton.addEventListener('pointercancel', up, { once: true });
-      return;
-    }
     const crosspoint = (pointerEvent.target as HTMLElement).closest<HTMLElement>('[data-xp]');
     const knob = (pointerEvent.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     const control = !crosspoint && knob ? knobOf(knob.dataset.irMod!, knob.dataset.irKey!) : null;
