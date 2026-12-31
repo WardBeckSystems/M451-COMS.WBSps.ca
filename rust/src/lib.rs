@@ -497,10 +497,6 @@ impl Coms {
             error: self.errors.iter().chain(self.endpoint_errors.values()).cloned().collect::<Vec<_>>().join("; "),
         }
     }
-    /// Gives the state as the GET reply, JSON. Why: `status` and the POST replies serve it.
-    fn json(&self, out: &Outside) -> Value {
-        serde_json::to_value(self.reply(out)).unwrap_or_default()
-    }
 }
 
 /// What the GET reply shows from outside the COMS state: the sound card inputs, and whether each turret's microphone
@@ -538,7 +534,9 @@ fn on_program(flow: &str) -> bool {
 /// Gives the GET /api/coms reply. Why: plugin.rs serves it.
 pub fn status() -> Value {
     let out = Outside::read();
-    lock(state()).json(&out)
+    // The audio thread waits for this lock: it is held for the copy only, and the text is built after that.
+    let reply = lock(state()).reply(&out);
+    serde_json::to_value(reply).unwrap_or_default()
 }
 
 /// Gives the devices of the COMS engine (GET /api/plugins): the M451 master, the eight M7887 lines, the eight M7880
@@ -768,10 +766,10 @@ pub fn post(request_body: &Map<String, Value>) -> Result<Value, String> {
             }
         }
     }
-    let reply = coms.json(&out);
+    let reply = coms.reply(&out);
     drop(guard);
     save();
-    Ok(reply)
+    Ok(serde_json::to_value(reply).unwrap_or_default())
 }
 
 /// Tests the API, the devices, the mix and the load of old saves. Why: these rules must not change without a test.
