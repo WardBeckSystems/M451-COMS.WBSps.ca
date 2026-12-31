@@ -28,7 +28,11 @@ impl Plugin for ComsPlugin {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
             // Who talks to whom (talk.rs): the captioner and the ANC (Ancillary data) receivers read it some times a second.
-            "/api/coms/talk" => Some(Ok(json_reply(&crate::talk::talking(&wbs_rackio::lock(crate::state()))))),
+            "/api/coms/talk" => {
+                // The audio thread waits for this lock: it is given back before the text is made.
+                let talk = crate::talk::talking(&wbs_rackio::lock(crate::state()));
+                Some(Ok(json_reply(&talk)))
+            }
             // An endpoint's receiver (endpoint.rs): its own process reads it each 1 s.
             "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::query_value(_query, "slot").unwrap_or_default())))),
             _ => None,
