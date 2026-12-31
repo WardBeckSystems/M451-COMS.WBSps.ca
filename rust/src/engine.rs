@@ -203,6 +203,8 @@ impl Talk {
 /// The block of each source of the matrix, in the order of SOURCES: TALK, PROGRAM, the 24 panels, the router's
 /// transmitters.
 struct SourceBlocks<'a> {
+    /// The voice of the talk groups (talk_groups.rs). It is no source of the matrix: no crosspoint takes it.
+    group_voice: &'a [f64],
     talk: &'a [f64],
     program: &'a [f64],
     endpoints: &'a [[Vec<f64>; 2]],
@@ -363,7 +365,7 @@ impl Buses {
             let (cue, place) = inputs.cue_receivers[destination].as_ref()?;
             coms.receivers.get(cue).is_some_and(|flow| !flow.is_empty()).then(|| inputs.receiver_blocks[*place][0].as_slice())
         };
-        mix_into(coms, &|index| sources.get(index), &cue, sample_count, &mut self.mix, &mut self.party);
+        mix_into(coms, &|index| sources.get(index), &cue, sources.group_voice, sample_count, &mut self.mix, &mut self.party);
         for (place, destination) in DESTINATIONS.iter().enumerate() {
             set_peak(&mut coms.destination_peak, destination, peak(&self.mix[place]));
             if let Some(output) = &outputs[place] {
@@ -452,6 +454,8 @@ struct Mixer {
     outputs: Outputs,
     inputs: Inputs,
     talk: Talk,
+    /// The voice of the talk groups: the OPERATOR microphone through its own compressor (talk_groups.rs).
+    group_voice: crate::talk_groups::GroupVoice,
     buses: Buses,
     dropouts: &'static wbs_rackio::dropouts::Counts,
     /// The time up to which the blocks are made.
@@ -483,6 +487,7 @@ impl Mixer {
             outputs,
             inputs: Inputs::new(shares),
             talk: Talk::new(),
+            group_voice: crate::talk_groups::GroupVoice::new(),
             buses: Buses::new(),
             dropouts: wbs_rackio::dropouts::counter("coms"),
             clock: now(),
@@ -534,7 +539,8 @@ impl Mixer {
         let microphone_heard = self.inputs.write_microphones(&coms, &self.outputs.microphones);
         let blocks = &self.inputs.receiver_blocks;
         self.talk.run(&mut coms, &blocks[receiver_index("op")][0], &blocks[receiver_index("prod")][0], sample_count);
-        let sources = SourceBlocks { talk: &self.talk.block, program: &blocks[receiver_index("program")][0], endpoints: &self.inputs.endpoint_blocks, router: &self.inputs.router_blocks };
+        self.group_voice.run(&coms, &blocks[receiver_index("op")][0], sample_count);
+        let sources = SourceBlocks { group_voice: &self.group_voice.block, talk: &self.talk.block, program: &blocks[receiver_index("program")][0], endpoints: &self.inputs.endpoint_blocks, router: &self.inputs.router_blocks };
         sources.meter(&mut coms);
         self.buses.run_matrix(&mut coms, &sources, &self.inputs, &self.outputs.destinations, sample_count);
         self.buses.run_turrets(&mut coms, &self.inputs, &self.outputs.turrets);
@@ -642,6 +648,7 @@ pub(crate) fn mix_into<'a>(
     coms: &Coms,
     source_of: &impl Fn(usize) -> &'a [f64],
     cue: &impl Fn(usize) -> Option<&'a [f64]>,
+    group_voice: &[f64],
     sample_count: usize,
     mix: &mut Vec<Vec<f64>>,
     party: &mut Vec<f64>,
@@ -679,6 +686,8 @@ pub(crate) fn mix_into<'a>(
             *output += gain * sample;
         }
     }
+    // The talk groups (talk_groups.rs): the operator's voice to each destination of a talking group.
+    crate::talk_groups::add_to_mix(coms, group_voice, mix);
     party.clear();
     party.extend_from_slice(&mix[destination_index("PARTY")]);
     for (source_index, endpoint) in SOURCES.iter().enumerate().take(2 + 3 * LINES).skip(2) {
@@ -702,7 +711,7 @@ pub(crate) fn mix_block(coms: &Coms, sources: &BTreeMap<&str, &Vec<f64>>, cues: 
     let source_by_index = |index: usize| -> &[f64] { sources.get(SOURCES[index]).map_or(silent.as_slice(), |block| block.as_slice()) };
     let cue = |destination: usize| -> Option<&[f64]> { cues.get(DESTINATIONS[destination]).map(|block| block.as_slice()) };
     let (mut mix, mut party) = (Vec::new(), Vec::new());
-    mix_into(coms, &source_by_index, &cue, sample_count, &mut mix, &mut party);
+    mix_into(coms, &source_by_index, &cue, &[], sample_count, &mut mix, &mut party);
     DESTINATIONS.iter().copied().zip(mix).collect()
 }
 
