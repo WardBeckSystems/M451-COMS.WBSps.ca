@@ -117,6 +117,8 @@ mod turret;
 pub mod types;
 #[cfg(test)]
 mod api_tests;
+#[cfg(test)]
+mod own_process;
 pub mod body;
 pub use chain::{chain_module, chain_source, rack_out, CHAIN};
 pub use endpoint::{receive_flow, run as run_endpoint, ENDPOINT_KINDS};
