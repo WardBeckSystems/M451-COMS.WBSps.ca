@@ -72,6 +72,8 @@ import { ancPanels } from './anc-screen';
 import { ancLog } from './anc-log';
 import { racks } from '../../src/audio/engine/racks';
 import { chainFaces, onChain } from './panels/turret-chain';
+import { heldKeyAt } from './view/held-keys';
+import { tapOrHold } from '../../src/core/tap-or-hold';
 import { registerApiHover } from '../../src/app/api-hover';
 import { watchTimers } from '../../src/app/timer-feed';
 import { ComsApiView } from './view/api-card';
@@ -133,16 +135,10 @@ export class ComsView extends ComsApiView {
       if ((menuEvent.target as HTMLElement).closest('[data-coms-page]') && performance.now() < this.heldUntil) { menuEvent.preventDefault(); return; }
       if (!this.assign(menuEvent, true) && !this.order(menuEvent)) this.test(menuEvent);
     });
-    // TALKBACK from the keyboard: open while Space / Enter is held
-    const talkbackKey = (keyEvent: KeyboardEvent, on: boolean) => {
-      const button = (keyEvent.target as HTMLElement).closest<HTMLElement>('button[data-ir-key="talkback"][data-ir-mod^="M7886."]');
-      if (!button || (keyEvent.key !== ' ' && keyEvent.key !== 'Enter')) return false;
-      keyEvent.preventDefault();
-      if (!keyEvent.repeat && coms.online) { coms.set({ stn: { n: +button.dataset.irMod!.slice(6), talkback: on } }); button.classList.toggle('active', on); }
-      return true;
-    };
-    this.element.addEventListener('keyup', (keyEvent) => { talkbackKey(keyEvent, false); });
-    this.element.addEventListener('keydown', (keyEvent) => { if (talkbackKey(keyEvent, true)) return; const bridgeScreen = (keyEvent.target as HTMLElement).closest<HTMLElement>('[data-jitsi] .bw-screen'); if (bridgeScreen && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) { keyEvent.preventDefault(); bridgeScreen.click(); return; } if ((keyEvent.key === 'Enter' || keyEvent.key === ' ') && (this.messages(keyEvent) || pressCaptions(keyEvent))) return; if (!onChain(keyEvent) && (keyEvent.key === 'Enter' || keyEvent.key === ' ') && !this.assign(keyEvent) && !this.order(keyEvent) && !this.pickInput(keyEvent)) this.rename(keyEvent); });
+    // The talk keys: a tap latches, a hold is momentary; TALKBACK only while held, by pointer or keyboard (XTM issue 405).
+    // Before the listeners below, so that a held key's own click and key press stop here.
+    tapOrHold(this.element, (target) => (target.closest('.coms-chain') ? null : heldKeyAt(target, this.element, () => this.render())));
+    this.element.addEventListener('keydown', (keyEvent) => { if (keyEvent.defaultPrevented) return; const bridgeScreen = (keyEvent.target as HTMLElement).closest<HTMLElement>('[data-jitsi] .bw-screen'); if (bridgeScreen && (keyEvent.key === 'Enter' || keyEvent.key === ' ')) { keyEvent.preventDefault(); bridgeScreen.click(); return; } if ((keyEvent.key === 'Enter' || keyEvent.key === ' ') && (this.messages(keyEvent) || pressCaptions(keyEvent))) return; if (!onChain(keyEvent) && (keyEvent.key === 'Enter' || keyEvent.key === ' ') && !this.assign(keyEvent) && !this.order(keyEvent) && !this.pickInput(keyEvent)) this.rename(keyEvent); });
     this.element.addEventListener('change', (changeEvent) => {
       if (onChain(changeEvent)) return;
       const select = (changeEvent.target as HTMLElement).closest<HTMLSelectElement>('select[data-coms-rx]');
