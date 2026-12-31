@@ -221,15 +221,15 @@ The two microphones go through one compressor and one level knob. The result goe
 | 7 | **CUE** | Sends the cue sound out. The key stays in. |
 | 8 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
 | 9 | **LINE** | Shows which line this station works for. Click it for the next line. It skips the line of the other super panel. |
-| 10 | **OPERATOR** | Opens the operator microphone. The key stays in; push it again to close the microphone. |
+| 10 | **OPERATOR** | Opens the operator microphone. A tap leaves the key in; push it again to close the microphone. A hold opens the microphone only while you hold the key. |
 | 11 | **PRODUCER** | Opens the producer microphone in the same way. |
 | 12 | **THRESHOLD** | Sets where the compressor starts, from −40 to 0 dB. It starts at −20 dB. The ratio is 5 to 1. |
 | 13 | **Compressor lamp** | Lights amber while the compressor takes away more than 0.5 dB. |
 | 14 | **LEVEL** | Sets the level after the compressor, from −20 to +10 dB. It starts at 0 dB. |
 | 15 | **SLATE** | Adds a 25 Hz tone at −38 dBFS. An editor can find the tone later on a recording. |
-| 16 | **TB1 to TB4** | Send the talk sound to a talkback bus. Each key stays in. |
+| 16 | **TB1 to TB4** | Send the talk sound to a talkback bus. A tap leaves a key in. A hold sends only while you hold the key. |
 | 17 | **PARTY** | Sends the talk sound to the party line, where all members hear each other. |
-| 18 | **ALL** | Sets the TB1 to TB4 keys and the PARTY key all on, or all off. While only some are on, the lamp of ALL is lit with half cut away: partly on. The next push sets all on. |
+| 18 | **ALL** | Sets the TB1 to TB4 keys and the PARTY key all on, or all off. A hold sets them on only while you hold the key; a key that was on before stays on. While only some are on, the lamp of ALL is lit with half cut away: partly on. |
 | 19 | **RECEIVERS** | In the drawer under the bottom screw. Select the input of the line, the OPERATOR microphone and the PRODUCER microphone. The drawer also shows the name of the flow that goes out. |
 
 #### How to talk to a talkback bus
@@ -292,8 +292,8 @@ Each pair of keys has a red screen that shows its target. The upper key talks to
 | 1 | **BACK and NEXT** | Show the other group of keys. A key lights when the other group has a key that is in. |
 | 2 | **GROUP** | Shows the name of the group, 8 characters at most. Click it to write a name. It turns green while a TALK key of the group is open. |
 | 3 | **Key screens** | Show the target of each pair of keys. Click a screen to give the keys another target. A name turns green while its TALK key is open. |
-| 4 | **TALK** | Is the upper key of a pair. It sends the sound of your line to the target and stays in. |
-| 5 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to your line and stays in. |
+| 4 | **TALK** | Is the upper key of a pair. It sends the sound of your line to the target. A tap leaves the key in; a hold sends only while you hold it. |
+| 5 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to your line. A tap leaves the key in; a hold works only while you hold it. |
 | 6 | **PARTY** | Puts your own line on the party line. It is the upper white key. |
 | 7 | **Own TALK** | Sends the talk sound of the M451 down your own line. It is the lower white key. |
 | 8 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
@@ -642,8 +642,8 @@ The panel has its own input and output. Each pair of keys has a name on a red sc
 | 7 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
 | 8 | **Caption strip** | Is the remote control of the captioner. Its key turns the captions on or off, its lamp shows that they run, and its glass shows the last words. |
 | 9 | **Key screens** | Show three names each. Click a name to give its keys another target. |
-| 10 | **TALK** | Is the upper key of a pair. It sends the sound of this panel to the target and stays in. |
-| 11 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this panel and stays in. |
+| 10 | **TALK** | Is the upper key of a pair. It sends the sound of this panel to the target. A tap leaves the key in; a hold sends only while you hold it. |
+| 11 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this panel. A tap leaves the key in; a hold works only while you hold it. |
 | 12 | **PARTY** | Puts this panel on the party line. |
 | 13 | **Own TALK** | Sends the talk sound of the M451 to this panel. |
 | 14 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
@@ -709,8 +709,8 @@ It has three pairs of keys at a time, on three pages. The upper key of a pair ta
 | 8 | **CUE screen** | Shows what the CUE key sends: PROGRAM, or an input that you select. Click it to select. |
 | 9 | **BACK and NEXT** | Show the three keys before or after. A key lights when its page has a key that is in. |
 | 10 | **Key screen** | Shows the names of the three pairs. Tap it for the next page. Hold a name for 0.5 s, or right-click it, to pick another target. |
-| 11 | **TALK** | Is the upper key of a pair. It sends the sound of this line to the target and stays in. |
-| 12 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this line and stays in. |
+| 11 | **TALK** | Is the upper key of a pair. It sends the sound of this line to the target. A tap leaves the key in; a hold sends only while you hold it. |
+| 12 | **LISTEN** | Is the lower key of a pair. It brings the sound of the target to this line. A tap leaves the key in; a hold works only while you hold it. |
 | 13 | **PARTY** | Puts this line on the party line. |
 | 14 | **Own TALK** | Sends the talk sound of the M451 down this line. |
 | 15 | **Masking tape** | Holds your own words. Click it to write on it, to colour it or to draw on it. |
