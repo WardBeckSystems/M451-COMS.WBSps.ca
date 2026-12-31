@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wbs_mxl::CommitWatch;
 use wbs_rackio::opener::{Clerk, Tried};
-use wbs_rackio::Reader;
+use wbs_rackio::{Reader, MAXIMUM_CHANNELS};
 
 /// How long the keeper waits after a refusal before it tries a sound card again.
 const TRY_AGAIN: Duration = Duration::from_secs(1);
@@ -90,6 +90,18 @@ impl CardKeeper {
     }
 }
 
+/// Takes out the reader of a flow with more channels than an input takes. Gives what is wrong with it.
+///
+/// Why: a flow of another program can have 1024 channels, and the buffers of an input are kept for all of them.
+fn refuse_wide(entry: &mut Tried) -> Option<String> {
+    let channel_count = entry.reader.as_ref()?.channels();
+    if (1..=MAXIMUM_CHANNELS).contains(&channel_count) {
+        return None;
+    }
+    entry.reader = None;
+    Some(format!("{}: {channel_count} channels (1 … {MAXIMUM_CHANNELS})", entry.source))
+}
+
 /// The clerk of the matrix. Its opener has a place for each receiver slot, then the returns, whose misses are silence.
 pub(crate) struct MatrixClerk {
     /// For each receiver slot: its source, what is wrong with it, and its sound card.
@@ -142,7 +154,8 @@ impl Clerk for MatrixClerk {
                 labels.push((place, self.cards[place].label.clone()));
             }
         }
-        for entry in tried.iter().filter(|entry| entry.is_new) {
+        for entry in tried.iter_mut().filter(|entry| entry.is_new) {
+            let refusal = refuse_wide(entry);
             if let Some(reader) = &entry.reader {
                 self.shares[entry.place].make_room(reader.channels());
             }
@@ -150,6 +163,9 @@ impl Clerk for MatrixClerk {
                 continue; // a return, or a source that is wanted no more
             }
             let label = self.settle_receiver(entry);
+            if let Some(refusal) = refusal {
+                self.problems[entry.place] = format!("{}: {refusal}", RECEIVER_SLOTS[entry.place]);
+            }
             labels.extend(label.map(|label| (entry.place, label)));
         }
         let mut coms = lock(state());
@@ -248,14 +264,47 @@ impl Clerk for EndpointClerk {
             self.error.clone_from(&self.card.refusal);
             self.label.clone_from(&self.card.label);
         }
-        for entry in tried.iter().filter(|entry| entry.is_new) {
+        for entry in tried.iter_mut().filter(|entry| entry.is_new) {
+            let refusal = refuse_wide(entry);
             if let Some(reader) = &entry.reader {
                 self.news.shares[entry.place].make_room(reader.channels());
             }
             if entry.place == RECEIVER && entry.source == self.source {
                 self.settle_receiver(entry);
+                if let Some(refusal) = refusal {
+                    self.error = format!("{}: {refusal}", self.slot);
+                }
             }
         }
         self.tell();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A flow of 65 channels is refused with its reason; one of 64 channels is kept.
+    #[test]
+    fn a_flow_with_too_many_channels_is_refused() {
+        let base = std::env::temp_dir().join(format!("wbs-coms-wide-{}", std::process::id()));
+        let tried = |channel_count: usize| {
+            let flow = wbs_mxl::MxlFlow::new(&base.to_string_lossy(), "dom", "wbs-flow-wide", "WIDE", RATE, channel_count, 4800, 256, "generator");
+            Tried { place: 0, source: "wbs-flow-wide".into(), is_new: true, reader: Some(Reader::Own(Arc::new(flow))), problem: String::new() }
+        };
+        let mut wide = tried(MAXIMUM_CHANNELS + 1);
+        assert_eq!(refuse_wide(&mut wide).as_deref(), Some("wbs-flow-wide: 65 channels (1 … 64)"));
+        assert!(wide.reader.is_none());
+        let mut fitting = tried(MAXIMUM_CHANNELS);
+        assert_eq!(refuse_wide(&mut fitting), None);
+        assert!(fitting.reader.is_some());
+
+        let news = Arc::new(EndpointNews::default());
+        let mut clerk = EndpointClerk::new("no-slot", false, None, &news);
+        clerk.source = wanted("no-slot", None).unwrap_or_default();
+        let mut tried = [Tried { source: clerk.source.clone(), ..tried(MAXIMUM_CHANNELS + 1) }];
+        clerk.settle(&mut tried);
+        assert!(tried[0].reader.is_none(), "the audio thread gets no reader");
+        assert!(clerk.error.contains("65 channels"), "{}", clerk.error);
     }
 }
