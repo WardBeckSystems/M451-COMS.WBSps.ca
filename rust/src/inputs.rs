@@ -6,29 +6,53 @@
 
 use crate::RATE;
 use serde_json::{json, Value};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use wbs_rackio::{lock, Reader, MAXIMUM_BLOCK};
+use wbs_rackio::{lock, HeldReader, MAXIMUM_BLOCK};
+
+/// What parec captured, mono, not yet taken.
+pub(crate) type CardQueue = Arc<Mutex<std::collections::VecDeque<f64>>>;
+
+/// What the clerk (clerk.rs) hands to one input beside its reader. Why shared: the clerk opens and closes the sound card and
+/// makes the buffers, and the audio thread only uses them.
+#[derive(Default)]
+pub(crate) struct InputShare {
+    /// The sound card that is open: the receiver value (`hw:<source>`) and its queue.
+    pub(crate) card: Mutex<Option<(String, CardQueue)>>,
+    /// The read buffers for the reader that comes next, as many as it has channels.
+    pub(crate) buffers: Mutex<Vec<Vec<f32>>>,
+}
+
+impl InputShare {
+    /// Makes the read buffers for a flow of `channel_count` channels.
+    pub(crate) fn make_room(&self, channel_count: usize) {
+        let room = (0..channel_count).map(|_| Vec::with_capacity(MAXIMUM_BLOCK)).collect();
+        let before = std::mem::replace(&mut *lock(&self.buffers), room);
+        drop(before); // here, on the clerk's thread, with no lock held
+    }
+
+    /// Swaps the buffers of the reader before for those of the new one. It allocates and frees nothing.
+    pub(crate) fn swap_buffers(&self, buffers: &mut Vec<Vec<f32>>) {
+        std::mem::swap(&mut *lock(&self.buffers), buffers);
+    }
+}
+
+/// The room for the name of a source. Why: a change of a receiver then allocates nothing on the audio thread.
+const NAME_ROOM: usize = 128;
 
 /// One receiver: its reader (mono: the mean of its first two channels) and its read position.
 ///
-/// Why: the engine keeps one for each receiver slot and opens it again when the slot changes.
+/// Why: the engine keeps one for each receiver slot. The opener thread opens and closes the flow, so nothing here opens a
+/// file (WardBeckSystems/WBSps.ca-Site-building-tools#64).
 #[derive(Default)]
 pub(crate) struct ReceiverInput {
     /// The name of this input in the log: its receiver slot or router input. Why: which input jumped (Tap #62).
     pub(crate) name: String,
     pub(crate) source: String,
-    pub(crate) reader: Option<Reader>,
+    pub(crate) reader: Option<HeldReader>,
     pub(crate) cursor: usize,
-    /// A sound card input (`hw:<source>`): what parec captured, mono, not yet taken.
-    pub(crate) sound_card: Option<SoundCard>,
-    /// The sound card that a helper thread is opening (`want_sound_card`). Why: the engine never waits for it.
-    pub(crate) opening: Option<Receiver<Opened>>,
-    /// The description of the wanted sound card, as the face shows it; its name until the helper has read it.
-    pub(crate) card_label: String,
-    /// Why the last try to open the sound card failed; empty when it did not.
-    pub(crate) card_refusal: String,
+    pub(crate) share: Arc<InputShare>,
     /// The read buffers, kept from block to block. Why: no allocation on the audio thread (Ward-Beck-Audio-Tap#17).
     pub(crate) read_buffers: Vec<Vec<f32>>,
     /// Until when a jump is a resync, not a dropout: one `SETTLE` after the reader starts from the head.
@@ -50,7 +74,7 @@ pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 ///
 /// Why: the user asked for it (user, 2026-12-06: "it could be the windows sound card … or anything as a tx input").
 pub(crate) struct SoundCard {
-    queue: Arc<Mutex<std::collections::VecDeque<f64>>>,
+    queue: CardQueue,
     child: std::process::Child,
     /// The capture as a link of the paths (`<source>` -> `hw:<source>`), held while parec runs. Why: the SDP (Session Description Protocol) contract
     /// (user, 2026-12-19: "all pipewire and all hardware should be using SDP to signal connections").
@@ -66,6 +90,11 @@ impl Drop for SoundCard {
 }
 
 impl SoundCard {
+    /// Gives the queue, for the audio thread.
+    pub(crate) fn queue(&self) -> CardQueue {
+        self.queue.clone()
+    }
+
     /// Starts parec on a PipeWire / PulseAudio source for receiver `slot`, and a thread that fills the queue (at most
     /// 100 milliseconds behind). The capture is first a link of the paths, `<source>` -> `hw:<source>` (wbs_plugin::path::link):
     /// a link that would close a loop (the source is fed by what this receive feeds: feedback) is refused, logged, and
@@ -88,7 +117,7 @@ impl SoundCard {
             let _ = child.wait();
             return Err(format!("{slot}: {source}: no parec"));
         };
-        let queue: Arc<Mutex<std::collections::VecDeque<f64>>> = Arc::default();
+        let queue = CardQueue::default();
         let writer_queue = queue.clone();
         std::thread::Builder::new().name("coms-hw".into()).spawn(move || {
             let mut bytes = [0u8; 1024];
@@ -113,10 +142,9 @@ pub(crate) type Opened = (Result<SoundCard, String>, String);
 
 /// Runs `work` on a thread of its own and gives the channel that its result comes on.
 ///
-/// Why: the engine and the endpoints are real-time threads with a 5 milliseconds pass. `pactl`, parec and the loop
-/// check of a link (which asks each application, also COMS under its state lock) may all wait, so none of them runs
-/// there (WBSps.ca-Site-building-tools#42). The thread gets normal priority (the real-time request resets on fork).
-fn on_helper<Outcome: Send + 'static>(work: impl FnOnce() -> Outcome + Send + 'static) -> Receiver<Outcome> {
+/// Why: `pactl`, parec and the loop check of a link (which asks each application, also COMS under its state lock) may all
+/// wait, and the other receivers of an opener thread must not wait with them (WBSps.ca-Site-building-tools#42). The thread gets normal priority (the real-time request resets on fork).
+pub(crate) fn on_helper<Outcome: Send + 'static>(work: impl FnOnce() -> Outcome + Send + 'static) -> Receiver<Outcome> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     // A thread that does not start drops the sender: the caller sees `Disconnected` and tries again.
     std::thread::Builder::new()
@@ -239,7 +267,49 @@ pub(crate) fn wait(written_ahead: usize, sample_count: usize, ring_length: usize
 /// The level under which a skipped sample is silence (-100 dBFS), as at rest in apps/racks worker.rs.
 const SILENT: f32 = 1e-5;
 
+/// Reads `count` frames of `reader` from `start` into `buffers`, with no mark of the reader, which opens a file: the opener
+/// thread sets it. It gives no channel when the flow is gone.
+pub(crate) fn read_held(reader: &HeldReader, start: usize, count: usize, buffers: &mut Vec<Vec<f32>>) {
+    if reader.is_let_go() {
+        buffers.clear();
+        return;
+    }
+    wbs_mxl::facts_only(|| reader.reader().read_into(start, count, buffers));
+}
+
 impl ReceiverInput {
+    /// Makes the input `name` of `source`, with what it shares with its clerk, not open yet.
+    pub(crate) fn new(name: &str, source: &str, share: Arc<InputShare>) -> ReceiverInput {
+        let mut room = String::with_capacity(NAME_ROOM);
+        room.push_str(source);
+        ReceiverInput { name: name.into(), source: room, share, ..ReceiverInput::default() }
+    }
+
+    /// Takes the reader that was opened, from its head. Gives the one before.
+    pub(crate) fn take_reader(&mut self, opened: HeldReader) -> Option<HeldReader> {
+        self.share.swap_buffers(&mut self.read_buffers);
+        let before = self.reader.replace(opened);
+        self.restart();
+        before
+    }
+
+    /// Takes another source. The caller gives the reader back first.
+    pub(crate) fn change(&mut self, source: &str) {
+        self.source.clear();
+        self.source.push_str(source);
+        (self.cursor, self.settle, self.holding) = (0, None, false);
+    }
+
+    /// Tells if the receiver is a sound card.
+    pub(crate) fn wants_card(&self) -> bool {
+        self.source.starts_with("hw:")
+    }
+
+    /// Tells if the sound card of the receiver is open.
+    pub(crate) fn has_card(&self) -> bool {
+        self.wants_card() && lock(&self.share.card).as_ref().is_some_and(|(source, _)| *source == self.source)
+    }
+
     /// Counts the jump of `written_ahead` frames from the read position, in a ring of `ring_length`. It reads what is skipped (a late reader
     /// only): silence alone is a quiet skip, not a dropout.
     ///
@@ -247,10 +317,10 @@ impl ReceiverInput {
     /// nothing is lost (Ward-Beck-Audio-Tap#62). The log names the input and the distance.
     fn jumped(&mut self, written_ahead: usize, to: usize, ring_length: usize) {
         let Some(reader) = &self.reader else { return };
-        let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.rate());
+        let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.reader().rate());
         let skip = (to + ring_length - self.cursor) % ring_length;
         let quiet = milliseconds >= 0.0 && skip <= RATE as usize && {
-            reader.read_into(self.cursor, skip, &mut self.read_buffers);
+            read_held(reader, self.cursor, skip, &mut self.read_buffers);
             !self.read_buffers.is_empty() && self.read_buffers.iter().flatten().all(|sample| sample.abs() <= SILENT)
         };
         let input = self.input();
@@ -265,7 +335,7 @@ impl ReceiverInput {
     /// Starts reading from the writer's head now, and marks the next `SETTLE` as a resync. Why: see `SETTLE`; the
     /// engine and the endpoints call it when they open a reader and when the Tap is awake again.
     pub(crate) fn restart(&mut self) {
-        if let Some(head) = self.reader.as_ref().and_then(Reader::head) {
+        if let Some(head) = self.reader.as_ref().and_then(HeldReader::head) {
             self.cursor = head;
         }
         self.settle = Some(Instant::now() + SETTLE);
@@ -274,52 +344,12 @@ impl ReceiverInput {
 
     /// Gives `sample_count` samples: the samples that it has, then silence. The two channels stay apart when `stereo`.
     ///
-    /// Why: the A/B select takes the backup leg's block with it (failover.rs). The engine uses `take_into`.
+    /// Why: the tests take one block at a time with it.
+    #[cfg(test)]
     pub(crate) fn take(&mut self, sample_count: usize, stereo: bool) -> [Vec<f64>; 2] {
         let mut output = [Vec::new(), Vec::new()];
         self.take_into(sample_count, stereo, &mut output);
         output
-    }
-
-    /// Asks for the sound card `device` (a PipeWire / PulseAudio source) on this input. Never waits: a helper thread
-    /// opens it, and `poll_sound_card` takes it over. Call it again each second; after a refusal it tries again.
-    ///
-    /// Why: see `on_helper`.
-    pub(crate) fn want_sound_card(&mut self, device: &str) {
-        self.poll_sound_card();
-        if self.sound_card.is_some() || self.opening.is_some() {
-            return;
-        }
-        if self.card_label.is_empty() {
-            self.card_label = device.to_string();
-        }
-        let (device, slot) = (device.to_string(), self.name.clone());
-        self.opening = Some(on_helper(move || {
-            let card = SoundCard::open(&device, &slot);
-            let wanted = format!("hw:{device}");
-            let label = sound_card_inputs().iter().find(|sound_card| sound_card["id"] == wanted.as_str()).and_then(|sound_card| sound_card["label"].as_str().map(String::from)).unwrap_or(device);
-            (card, label)
-        }));
-    }
-
-    /// Takes over the sound card that the helper thread opened, if it is done. Never waits.
-    fn poll_sound_card(&mut self) {
-        let Some(opening) = &self.opening else { return };
-        match opening.try_recv() {
-            Ok((card, label)) => {
-                self.card_label = label;
-                match card {
-                    Ok(card) => {
-                        self.sound_card = Some(card);
-                        self.card_refusal.clear();
-                    }
-                    Err(refusal) => self.card_refusal = refusal,
-                }
-                self.opening = None;
-            }
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => self.opening = None,
-        }
     }
 
     /// Takes `sample_count` samples into `output` (kept by the engine): the samples that it has, then silence. The two channels stay
@@ -333,9 +363,10 @@ impl ReceiverInput {
             channel.clear();
             channel.resize(sample_count, 0.0);
         }
-        self.poll_sound_card();
-        if let Some(card) = &self.sound_card {
-            let mut queue = lock(&card.queue);
+        if self.wants_card() {
+            let card = lock(&self.share.card);
+            let Some((_, queue)) = card.as_ref().filter(|(source, _)| *source == self.source) else { return };
+            let mut queue = lock(queue);
             let written_ahead = queue.len().min(sample_count);
             for (sample_index, sample) in queue.drain(..written_ahead).enumerate() {
                 out[0][sample_index] = sample;
@@ -344,15 +375,12 @@ impl ReceiverInput {
             return;
         }
         let Some(reader) = &self.reader else { return };
-        let Some(head) = reader.head() else {
-            self.reader = None;
-            return;
-        };
-        let ring_length = reader.ring_length().max(1);
+        let Some(head) = reader.head() else { return }; // the caller gives the reader back
+        let ring_length = reader.reader().ring_length().max(1);
         let written_ahead = (head + ring_length - self.cursor) % ring_length;
         if let Some(new) = wait(written_ahead, sample_count, ring_length, &mut self.holding) {
             if new && self.settle.is_none_or(|until| Instant::now() >= until) {
-                let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.rate());
+                let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.reader().rate());
                 wbs_rackio::dropouts::counter("coms").held_on(&self.input(), milliseconds);
             }
             return;
@@ -368,7 +396,7 @@ impl ReceiverInput {
         if written_ahead == 0 {
             return;
         }
-        reader.read_into(self.cursor, written_ahead, &mut self.read_buffers);
+        read_held(reader, self.cursor, written_ahead, &mut self.read_buffers);
         self.cursor = (self.cursor + written_ahead) % ring_length;
         let channels = &self.read_buffers;
         let channel_count = channels.len();
@@ -388,6 +416,8 @@ impl ReceiverInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clerk::CardKeeper;
+    use wbs_rackio::Reader;
 
     /// A capture that would close a loop (the sound card source is fed by its own receive) is refused before parec
     /// starts; the receive is then not a link of the paths.
@@ -401,31 +431,43 @@ mod tests {
         drop(back);
     }
 
-    /// The audio thread does not wait for a sound card: it reads silence while the helper thread is busy, and takes
-    /// the result at the next block after the helper is done.
+    /// The audio thread does not wait for a sound card: it reads silence until the keeper hands the card over, then what was
+    /// captured, and silence again when the receiver changes.
     #[test]
-    fn a_slow_sound_card_does_not_hold_the_audio_thread() {
-        let (let_it_go, held) = std::sync::mpsc::channel::<()>();
-        let mut input = ReceiverInput { name: "op".into(), ..ReceiverInput::default() };
-        input.opening = Some(on_helper(move || {
-            let _ = held.recv();
-            (Err("op: refused".to_string()), "A Microphone".to_string())
-        }));
+    fn a_sound_card_is_heard_once_it_is_handed_over() {
+        let mut input = ReceiverInput::new("op", "hw:test-card", Arc::default());
         let mut block = [Vec::new(), Vec::new()];
-        // Returns at once, although the helper is held.
         input.take_into(240, false, &mut block);
-        assert!(input.opening.is_some() && input.card_refusal.is_empty());
-        assert!(block[0].len() == 240 && block[0].iter().all(|sample| *sample == 0.0));
-        let_it_go.send(()).unwrap();
-        for _ in 0..200 {
-            input.take_into(240, false, &mut block);
-            if input.opening.is_none() {
-                break;
-            }
+        assert!(!input.has_card() && block[0].len() == 240 && block[0].iter().all(|sample| *sample == 0.0));
+        let queue = CardQueue::default();
+        *lock(&input.share.card) = Some(("hw:test-card".into(), queue.clone()));
+        lock(&queue).extend([0.5; 100]);
+        input.take_into(240, false, &mut block);
+        assert!(input.has_card() && block[0][..100].iter().all(|sample| *sample == 0.5) && block[0][100..].iter().all(|sample| *sample == 0.0));
+        lock(&queue).extend([0.5; 100]);
+        input.change("hw:other-card");
+        input.take_into(240, false, &mut block);
+        assert!(!input.has_card() && block[0].iter().all(|sample| *sample == 0.0), "nothing of the card before");
+    }
+
+    /// The keeper tells why a sound card does not open, and forgets it with the receiver. No parec starts: the capture
+    /// would close a loop.
+    #[test]
+    fn a_refused_sound_card_is_told_and_forgotten() {
+        let source = "wbs_test_coms_keeper_src";
+        let back = wbs_plugin::path::link(&format!("flow:hw:{source}"), source, "test: the receive played back into its source").expect("a link");
+        let share = Arc::<InputShare>::default();
+        let mut keeper = CardKeeper::new("op", &share);
+        let start = Instant::now();
+        while keeper.refusal.is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(60), "waited for the helper thread");
+            keeper.follow(&format!("hw:{source}"), start);
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!((input.card_refusal.as_str(), input.card_label.as_str()), ("op: refused", "A Microphone"));
-        assert!(input.sound_card.is_none());
+        assert!(keeper.refusal.contains("refused") && keeper.label == source && lock(&share.card).is_none(), "{}", keeper.refusal);
+        keeper.follow("", start);
+        assert!(keeper.refusal.is_empty() && keeper.label.is_empty());
+        drop(back);
     }
 
     /// A reader near the head keeps its place; one behind by more than a block + `KEEP` lands `LAND` behind the
@@ -466,7 +508,7 @@ mod tests {
         flow.birth();
         let counter = wbs_rackio::dropouts::counter("coms");
         let count = || (counter.jumps.load(std::sync::atomic::Ordering::Relaxed), counter.quiet.load(std::sync::atomic::Ordering::Relaxed));
-        let mut input = ReceiverInput { name: "stn2".into(), source: flow.flow_id.clone(), reader: Some(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
+        let mut input = ReceiverInput { name: "stn2".into(), source: flow.flow_id.clone(), reader: HeldReader::new(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
         let (jumps, quiet) = count();
         // A resting source writes 80 milliseconds at a time, and one block comes 30 milliseconds late.
         wbs_mxl::write_planar(&flow, &[vec![0.0; 3840 + 1440]]);
@@ -496,7 +538,7 @@ mod tests {
         flow.birth();
         let counter = wbs_rackio::dropouts::counter("coms");
         let jumps = || counter.jumps.load(std::sync::atomic::Ordering::Relaxed) + counter.quiet.load(std::sync::atomic::Ordering::Relaxed);
-        let mut input = ReceiverInput { name: "MXL67-5".into(), source: flow.flow_id.clone(), reader: Some(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
+        let mut input = ReceiverInput { name: "MXL67-5".into(), source: flow.flow_id.clone(), reader: HeldReader::new(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
         let jumps_before = jumps();
         // A ramp: sample k has the value k, so that a repeat or a skip shows.
         let mut next_value = 0usize;

@@ -1,0 +1,466 @@
+{
+  "line": {
+    "line3 0099": {
+      "flows": {
+        "wbs-coms-line3rx": "23520 frames d43acbcfb4104097"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0199": {
+      "flows": {
+        "wbs-coms-line3rx": "47520 frames 44b0f357203271a9"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0299": {
+      "flows": {
+        "wbs-coms-line3rx": "71520 frames 1ab1000670242a79"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0399": {
+      "flows": {
+        "wbs-coms-line3rx": "95520 frames a519180c10b088f4"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0499": {
+      "flows": {
+        "wbs-coms-line3rx": "119520 frames 5db1df0ae719f7c4"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0599": {
+      "flows": {
+        "wbs-coms-line3rx": "143520 frames f7c3cdb3516297cd"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0699": {
+      "flows": {
+        "wbs-coms-line3rx": "167520 frames 02e3289a49557046"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 0799": {
+      "flows": {
+        "wbs-coms-line3rx": "191520 frames 868cf201e9dde45c"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": null
+      }
+    },
+    "line3 0899": {
+      "flows": {
+        "wbs-coms-line3rx": "215520 frames 948b90eed9e94a0e"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": null
+      }
+    },
+    "line3 0999": {
+      "flows": {
+        "wbs-coms-line3rx": "239520 frames 72142addcabbfb7a"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1099": {
+      "flows": {
+        "wbs-coms-line3rx": "263520 frames ff7e985a3e21943f"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1199": {
+      "flows": {
+        "wbs-coms-line3rx": "287520 frames 5d98dc5203feaae6"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1299": {
+      "flows": {
+        "wbs-coms-line3rx": "311520 frames 3392675030a7cfff"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1399": {
+      "flows": {
+        "wbs-coms-line3rx": "335520 frames adafd5500633edb8"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1499": {
+      "flows": {
+        "wbs-coms-line3rx": "359520 frames 697a79c00f6a3117"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1599": {
+      "flows": {
+        "wbs-coms-line3rx": "383520 frames 652c5236dd24a841"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": null
+      }
+    },
+    "line3 1699": {
+      "flows": {
+        "wbs-coms-line3rx": "407520 frames aab37abeee339927"
+      },
+      "told": {
+        "label": null,
+        "error": "line3: test-coms-not-there not found",
+        "ab": "DEAD",
+        "chain_live": null
+      }
+    },
+    "line3 1799": {
+      "flows": {
+        "wbs-coms-line3rx": "431520 frames 4659b220d014a49d"
+      },
+      "told": {
+        "label": null,
+        "error": "line3: test-coms-not-there not found",
+        "ab": "DEAD",
+        "chain_live": null
+      }
+    },
+    "line3 1899": {
+      "flows": {
+        "wbs-coms-line3rx": "455520 frames e198fc2a44683763"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": null
+      }
+    },
+    "line3 1999": {
+      "flows": {
+        "wbs-coms-line3rx": "479520 frames 8474cf55b082ca1d"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": null
+      }
+    }
+  },
+  "turret": {
+    "stn2 0099": {
+      "flows": {
+        "wbs-coms-stn2rx": "23520 frames 20525bce75a4d13d",
+        "wbs-coms-stnin2": "23520 frames 2dfcb2687efeef1a"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0199": {
+      "flows": {
+        "wbs-coms-stn2rx": "47520 frames 2b6c5634585269d4",
+        "wbs-coms-stnin2": "47520 frames b2ad3708cf09f865"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0299": {
+      "flows": {
+        "wbs-coms-stn2rx": "71520 frames 22b4a99bec410089",
+        "wbs-coms-stnin2": "71520 frames 6dc479c69c987fbb"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0399": {
+      "flows": {
+        "wbs-coms-stn2rx": "95520 frames 890f4b9fc225312f",
+        "wbs-coms-stnin2": "95520 frames 7e80025672508c47"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0499": {
+      "flows": {
+        "wbs-coms-stn2rx": "119520 frames 499fd03463713e51",
+        "wbs-coms-stnin2": "119520 frames b27b4e2205e75ca5"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0599": {
+      "flows": {
+        "wbs-coms-stn2rx": "143520 frames 108d5d553b3bc163",
+        "wbs-coms-stnin2": "143520 frames 4f30860b5b6d2ce8"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0699": {
+      "flows": {
+        "wbs-coms-stn2rx": "167520 frames 4f5ae092061c2d67",
+        "wbs-coms-stnin2": "167520 frames 4595b5a0b015ed01"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": true
+      }
+    },
+    "stn2 0799": {
+      "flows": {
+        "wbs-coms-stn2rx": "191520 frames 2cca404e89141ccc",
+        "wbs-coms-stnin2": "191520 frames d79c4c41ea5dafdc"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "B",
+        "chain_live": true
+      }
+    },
+    "stn2 0899": {
+      "flows": {
+        "wbs-coms-stn2rx": "215520 frames 4a7c864cc6dc537b",
+        "wbs-coms-stnin2": "215520 frames 1790ac5c49630a51"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": true
+      }
+    },
+    "stn2 0999": {
+      "flows": {
+        "wbs-coms-stn2rx": "239520 frames c77aec1c6716ee03",
+        "wbs-coms-stnin2": "239520 frames 41072bc1705cc0f5"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": true
+      }
+    },
+    "stn2 1099": {
+      "flows": {
+        "wbs-coms-stn2rx": "263520 frames 98dd490225732c1a",
+        "wbs-coms-stnin2": "263520 frames dc2a6701f1cf0ed0"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1199": {
+      "flows": {
+        "wbs-coms-stn2rx": "287520 frames 3c320fe06c08bc23",
+        "wbs-coms-stnin2": "287520 frames 24d6dc5ea120355d"
+      },
+      "told": {
+        "label": "NAME test-coms-first",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1299": {
+      "flows": {
+        "wbs-coms-stn2rx": "311520 frames 8a71f098d444c56a",
+        "wbs-coms-stnin2": "311520 frames ac01de40dc6d90d0"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1399": {
+      "flows": {
+        "wbs-coms-stn2rx": "335520 frames 170af88fbbbfcacd",
+        "wbs-coms-stnin2": "335520 frames f56db4b38348496f"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1499": {
+      "flows": {
+        "wbs-coms-stn2rx": "359520 frames 5cff19ef82be88ae",
+        "wbs-coms-stnin2": "359520 frames cf8d0248fea1e96c"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1599": {
+      "flows": {
+        "wbs-coms-stn2rx": "383520 frames 0e3b0e898ce47bc8",
+        "wbs-coms-stnin2": "383520 frames 9e702d62211ae462"
+      },
+      "told": {
+        "label": "NAME test-coms-second",
+        "error": null,
+        "ab": "A",
+        "chain_live": false
+      }
+    },
+    "stn2 1699": {
+      "flows": {
+        "wbs-coms-stn2rx": "407520 frames 4016353be7e4bb5e",
+        "wbs-coms-stnin2": "407520 frames d02f8ddb43b5476c"
+      },
+      "told": {
+        "label": null,
+        "error": "stn2: test-coms-not-there not found",
+        "ab": "DEAD",
+        "chain_live": false
+      }
+    },
+    "stn2 1799": {
+      "flows": {
+        "wbs-coms-stn2rx": "431520 frames d357c10de25ffc88",
+        "wbs-coms-stnin2": "431520 frames 5df059d41a101a32"
+      },
+      "told": {
+        "label": null,
+        "error": "stn2: test-coms-not-there not found",
+        "ab": "DEAD",
+        "chain_live": false
+      }
+    },
+    "stn2 1899": {
+      "flows": {
+        "wbs-coms-stn2rx": "455520 frames e49e6e4cee180f8a",
+        "wbs-coms-stnin2": "455520 frames 9b85fafeceb654a0"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": false
+      }
+    },
+    "stn2 1999": {
+      "flows": {
+        "wbs-coms-stn2rx": "479520 frames bb3568d9ad851170",
+        "wbs-coms-stnin2": "479520 frames 477464c40b494cba"
+      },
+      "told": {
+        "label": null,
+        "error": null,
+        "ab": "DEAD",
+        "chain_live": false
+      }
+    }
+  }
+}

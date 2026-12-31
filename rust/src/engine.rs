@@ -2,12 +2,16 @@
 //! The COMS engine: the 48 kHz worker thread that reads the receivers, runs the M451, the matrix, the turrets and the
 //! IFBs, and writes each output flow.
 //!
+//! The opener thread of the engine (coms-open: wbs_rackio opener.rs, clerk.rs) opens the flows and the sound cards, so that a pass
+//! opens no file and allocates nothing (WardBeckSystems/WBSps.ca-Site-building-tools#64).
+//!
 //! Why a separate file: the audio loop is one job, apart from the API (Application Programming Interface) (lib.rs), the receivers (inputs.rs), the chains
 //! (chain.rs) and the store (store.rs). plugin.rs calls `start` (re-exported from lib.rs).
 
 use crate::chain::wire_chains;
+use crate::clerk::MatrixClerk;
 use crate::endpoint::{receive_flow, start_local};
-use crate::inputs::ReceiverInput;
+use crate::inputs::{InputShare, ReceiverInput};
 use crate::store::restore;
 use crate::turret::turret_into;
 use crate::{cue_slot, flow_id, linear_gain, own_flow, panel, state, Coms, Ifb, DESTINATIONS, IFBS, IFB_BUSES, IFB_HOLD_SECONDS, IFB_KEY_DBFS, IFB_ORDER, KINDS, LINES, RATE, ROUTER, RECEIVER_SLOTS, SLATE_DBFS, SLATE_HERTZ, SOURCES};
@@ -16,8 +20,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::block_loop::{self, BlockWorker, Every};
+use wbs_rackio::opener::Opener;
 use wbs_rackio::pace::Pace;
-use wbs_rackio::{lock, Reader, MAXIMUM_BLOCK, RING_SECONDS};
+use wbs_rackio::{lock, MAXIMUM_BLOCK, RING_SECONDS};
 
 /// Makes and registers an MXL (Media eXchange Layer) output flow wbs-coms-<id> with `channel_count` channels at 48 kHz. Why: each COMS output is a flow
 /// that the router and the receivers can take.
@@ -100,9 +105,7 @@ struct Inputs {
     /// The router's transmitters, in the order of `ROUTER`.
     router: Vec<ReceiverInput>,
     router_blocks: Vec<[Vec<f64>; 2]>,
-    /// The receiver slot of each panel.
-    slots: Vec<String>,
-    /// What the endpoint of each panel sends back, in the order of `slots`.
+    /// What the endpoint of each panel sends back: line1 …, pnl1 …, stn1 ….
     endpoints: Vec<ReceiverInput>,
     endpoint_blocks: Vec<[Vec<f64>; 2]>,
     /// The place in `receivers` of each IFB (Interruptible Foldback) program.
@@ -116,22 +119,25 @@ struct Inputs {
     /// The place in `DESTINATIONS` of the first turret's mix.
     turret_destination: usize,
     turret_slots: Vec<String>,
+    /// For each of `receivers`: a panel's, which its endpoint reads (endpoint.rs).
+    is_panel: Vec<bool>,
 }
 
 impl Inputs {
-    /// Makes every receiver, none of them open yet: the worker opens them in its loop.
-    fn new() -> Inputs {
+    /// Makes every receiver, none of them open yet. `shares` has one for each place of the opener.
+    fn new(shares: &[Arc<InputShare>]) -> Inputs {
         // Each receiver in the order of `RECEIVER_SLOTS`, with its block (two channels: mono in [0], or stereo), kept from pass to pass.
-        let receivers: Vec<ReceiverInput> = RECEIVER_SLOTS.iter().map(|slot| ReceiverInput { name: slot.to_string(), ..ReceiverInput::default() }).collect();
+        let receivers: Vec<ReceiverInput> = RECEIVER_SLOTS.iter().zip(shares).map(|(slot, share)| ReceiverInput::new(slot, "", share.clone())).collect();
+        let (router_shares, endpoint_shares) = shares[RECEIVER_SLOTS.len()..].split_at(ROUTER.len());
         let receiver_blocks: Vec<[Vec<f64>; 2]> = RECEIVER_SLOTS.iter().map(|_| [Vec::new(), Vec::new()]).collect();
         // The router's transmitters: always read (a missing one is silence, not an error).
-        let router: Vec<ReceiverInput> = ROUTER.iter().map(|(slot, flow)| ReceiverInput { name: slot.to_string(), source: flow.to_string(), ..ReceiverInput::default() }).collect();
+        let router: Vec<ReceiverInput> = ROUTER.iter().zip(router_shares).map(|((slot, flow), share)| ReceiverInput::new(slot, flow, share.clone())).collect();
         let router_blocks: Vec<[Vec<f64>; 2]> = ROUTER.iter().map(|_| [Vec::new(), Vec::new()]).collect();
         // The receiver slot of each panel: line1 … 8, pnl1 … 8, stn1 … 8 (the order of SOURCES), and its place in `RECEIVER_SLOTS`.
         let slots: Vec<String> = KINDS.iter().flat_map(|slot| (1..=LINES).map(move |number| format!("{}{number}", slot.to_ascii_lowercase()))).collect();
         // Each panel's receive comes from its endpoint (its own thread or process): `wbs-coms-<slot>rx`, in the order of
         // `slots`. A missing one is silence.
-        let endpoints: Vec<ReceiverInput> = slots.iter().map(|slot| ReceiverInput { name: slot.clone(), source: receive_flow(slot), ..ReceiverInput::default() }).collect();
+        let endpoints: Vec<ReceiverInput> = slots.iter().zip(endpoint_shares).map(|(slot, share)| ReceiverInput::new(slot, &receive_flow(slot), share.clone())).collect();
         let endpoint_blocks: Vec<[Vec<f64>; 2]> = slots.iter().map(|_| [Vec::new(), Vec::new()]).collect();
         // The program and the return of each IFB (Interruptible Foldback), the own CUE input of each destination, in `RECEIVER_SLOTS`; the IFB destinations.
         let ifb_receivers: Vec<usize> = (1..=IFBS).map(|number| receiver_index(&format!("ifb{number}"))).collect();
@@ -140,7 +146,8 @@ impl Inputs {
         let ifb_destinations: Vec<usize> = (1..=IFBS).map(|number| destination_index(&format!("IFB{number}"))).collect();
         let turret_destination = destination_index("STN1");
         let turret_slots: Vec<String> = (1..=LINES).map(|number| format!("stn{number}")).collect();
-        Inputs { receivers, receiver_blocks, router, router_blocks, slots, endpoints, endpoint_blocks, ifb_receivers, return_receivers, cue_receivers, ifb_destinations, turret_destination, turret_slots }
+        let is_panel = RECEIVER_SLOTS.iter().map(|slot| slots.iter().any(|panel_slot| panel_slot == slot)).collect();
+        Inputs { receivers, receiver_blocks, router, router_blocks, endpoints, endpoint_blocks, ifb_receivers, return_receivers, cue_receivers, ifb_destinations, turret_destination, turret_slots, is_panel }
     }
 }
 
@@ -229,55 +236,79 @@ impl Inputs {
         }
     }
 
-    /// Takes the `wanted` sources and opens what is not open. The errors and the labels go to the state.
-    fn open_receivers(&mut self, wanted: &BTreeMap<String, String>) {
-        let mut errors = Vec::new();
-        // (slot, the source that it was opened for, label)
-        let mut labels = Vec::new();
-        for (place, slot) in RECEIVER_SLOTS.iter().enumerate() {
+    /// Wants the flow of each receiver whose source in `sources` is another one now. Tells if a sound card is awaited.
+    ///
+    /// Why: the opener thread opens it, and tells the errors and the labels (clerk.rs).
+    fn follow_receivers(&mut self, sources: &BTreeMap<String, String>, opener: &mut Opener, now: Instant) -> bool {
+        let mut awaits_card = false;
+        for (place, input) in self.receivers.iter_mut().enumerate() {
             // A panel's receiver is its endpoint's (endpoint.rs).
-            if self.slots.iter().any(|other| other == slot) {
+            if self.is_panel[place] {
                 continue;
             }
-            let want = wanted.get(*slot).cloned().unwrap_or_default();
-            let input = &mut self.receivers[place];
+            let want = sources.get(RECEIVER_SLOTS[place]).map_or("", String::as_str);
             if input.source != want {
-                *input = ReceiverInput { name: slot.to_string(), source: want.clone(), ..ReceiverInput::default() };
+                if let Some(reader) = input.reader.take() {
+                    opener.give_back(reader);
+                }
+                input.change(want);
+                opener.want(place, if input.wants_card() { "" } else { want }, now);
             }
-            let label = open_receiver(input, slot, &want, &mut errors);
-            labels.extend(label.map(|label| (*slot, want, label)));
+            awaits_card |= input.wants_card() && !input.has_card();
         }
-        let mut coms = lock(state());
-        coms.errors = errors;
-        // Only for a receiver that still wants that source: a change meanwhile removed its label.
-        for (slot, source, label) in labels {
-            if coms.receivers.get(slot) == Some(&source) {
-                coms.labels.insert(slot.to_string(), label);
+        awaits_card
+    }
+
+    /// Gives the return at `index`: the router's transmitters, then the endpoints.
+    fn return_at(&mut self, index: usize) -> &mut ReceiverInput {
+        let router_count = self.router.len();
+        if index < router_count { &mut self.router[index] } else { &mut self.endpoints[index - router_count] }
+    }
+
+    /// Wants the router and endpoint returns that are not open: at most REOPENS of them a second, in turn from `cursor`.
+    ///
+    /// Why: an asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
+    /// MXL domain; 24 misses a second were too much work for nothing.
+    fn reopen_returns(&mut self, cursor: &mut usize, opener: &mut Opener, now: Instant) {
+        const REOPENS: usize = 2;
+        let count = self.router.len() + self.endpoints.len();
+        // Those of the last turn that were not found wait for their next turn.
+        for index in 0..count {
+            let place = RECEIVER_SLOTS.len() + index;
+            if self.return_at(index).reader.is_none() && !opener.source(place).is_empty() {
+                opener.want(place, "", now);
+            }
+        }
+        let first = *cursor;
+        let mut wanted = 0;
+        for index in (0..count).map(|offset| (first + offset) % count) {
+            let input = self.return_at(index);
+            if input.reader.is_some() {
+                continue;
+            }
+            opener.want(RECEIVER_SLOTS.len() + index, &input.source, now);
+            *cursor = index + 1;
+            wanted += 1;
+            if wanted == REOPENS {
+                return;
             }
         }
     }
 
-    /// Tries to open the router and endpoint returns that are not open: at most REOPENS of them a second, in turn from
-    /// `cursor`.
-    ///
-    /// Why: an asleep endpoint (#38: it starts on its first want) never makes its flow, and each miss scans every
-    /// MXL domain; 24 misses a second in this real-time thread got it killed by RLIMIT_RTTIME (SIGKILL).
-    fn reopen_returns(&mut self, cursor: &mut usize) {
-        const REOPENS: usize = 2;
-        let missing: Vec<usize> = self.router.iter().chain(self.endpoints.iter()).enumerate().filter(|(_, input)| input.reader.is_none()).map(|(index, _)| index).collect();
-        if missing.is_empty() {
-            return;
-        }
-        let start = missing.iter().position(|&index| index >= *cursor).unwrap_or(0);
-        for slot in 0..REOPENS.min(missing.len()) {
-            let index = missing[(start + slot) % missing.len()];
-            *cursor = index + 1;
-            let input = if index < self.router.len() { &mut self.router[index] } else { &mut self.endpoints[index - self.router.len()] };
-            if let Some(reader) = Reader::open(&input.source) {
-                input.reader = Some(reader);
-                input.restart();
+    /// Gives back the flows that are gone, and takes those that were opened, each from its head.
+    fn meet(&mut self, opener: &mut Opener, now: Instant) {
+        for (place, input) in self.receivers.iter_mut().chain(self.router.iter_mut()).chain(self.endpoints.iter_mut()).enumerate() {
+            if let Some(gone) = input.reader.take_if(|reader| reader.is_let_go()) {
+                opener.again(place, gone, now);
             }
         }
+        opener.meet(|place, opened| {
+            let input = match place.checked_sub(RECEIVER_SLOTS.len()) {
+                None => &mut self.receivers[place],
+                Some(index) => self.return_at(index),
+            };
+            input.take_reader(opened)
+        });
     }
 
     /// Reads one block of `sample_count` samples of each receiver: the IFB programs stereo, the others mono.
@@ -306,32 +337,6 @@ impl Inputs {
         }
         microphone_heard
     }
-}
-
-/// Opens one receiver for `want`, when it is not open, and adds what is wrong to `errors`. Gives the label to keep.
-fn open_receiver(input: &mut ReceiverInput, slot: &str, want: &str, errors: &mut Vec<String>) -> Option<String> {
-    if let Some(device) = want.strip_prefix("hw:") {
-        // Opened by a helper thread: this thread never waits for it.
-        input.want_sound_card(device);
-        if !input.card_refusal.is_empty() {
-            errors.push(input.card_refusal.clone());
-        }
-        return Some(input.card_label.clone());
-    }
-    if want.is_empty() || input.reader.is_some() {
-        return None;
-    }
-    let Some(reader) = Reader::open(want) else {
-        errors.push(format!("{slot}: {want} not found"));
-        return None;
-    };
-    if reader.rate() != RATE {
-        errors.push(format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()));
-    }
-    let label = reader.label();
-    input.reader = Some(reader);
-    input.restart();
-    Some(label)
 }
 
 /// The blocks that the mix makes, kept from pass to pass (no allocation per pass: docs/ELASTIC-DSP.md R4).
@@ -451,9 +456,15 @@ struct Mixer {
     dropouts: &'static wbs_rackio::dropouts::Counts,
     /// The time up to which the blocks are made.
     clock: Instant,
-    /// Opens the receivers again each second.
+    /// The monotonic clock. A test gives its own.
+    now: fn() -> Instant,
+    opener: Opener,
+    /// Looks at the wanted receivers each second.
     tries: Every,
-    /// The next router / endpoint return to try to open (see `Inputs::reopen_returns`).
+    /// Asks for a sound card that is not open yet, until it is.
+    card_tries: Every,
+    awaits_card: bool,
+    /// The next router / endpoint return to want (see `Inputs::reopen_returns`).
     cursor: usize,
     /// The pace: 5 milliseconds while sound comes in or goes out, 20 milliseconds once all was silent for 4 s
     /// (Ward-Beck-Audio-Tap#38). Why: with nothing routed the matrix mixed silence 200 times a second, 4-7 % of one core on
@@ -465,40 +476,52 @@ struct Mixer {
 
 impl Mixer {
     /// Opens the output flows and makes every receiver, none of them open yet.
-    fn new() -> Mixer {
+    fn new(now: fn() -> Instant, opener: Opener, shares: &[Arc<InputShare>]) -> Mixer {
         let outputs = open_outputs();
         wbs_log::information("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
         Mixer {
             outputs,
-            inputs: Inputs::new(),
+            inputs: Inputs::new(shares),
             talk: Talk::new(),
             buses: Buses::new(),
             dropouts: wbs_rackio::dropouts::counter("coms"),
-            clock: Instant::now(),
+            clock: now(),
+            now,
+            opener,
             tries: Every::new(Duration::from_secs(1)),
+            card_tries: Every::new(Duration::from_millis(100)),
+            awaits_card: false,
             cursor: 0,
-            pace: Pace::new(Instant::now(), Duration::from_millis(5), wbs_rackio::pace::MIXER_REST),
+            pace: Pace::new(now(), Duration::from_millis(5), wbs_rackio::pace::MIXER_REST),
             wait: Duration::from_millis(5),
         }
     }
 
-    /// Opens the receivers again when they change, and each second. The state lock is held only to take the wanted
-    /// receivers and to give back the labels and errors: to open one reads files and may wait, and the GET reply and
-    /// the endpoints must not wait behind it (WBSps.ca-Site-building-tools#42).
+    /// Follows the wanted receivers when they change, and each second, and takes what was opened. The state lock is held only
+    /// to compare them: the opener thread opens the flows, and gives back the labels and errors
+    /// (WBSps.ca-Site-building-tools#42, #64).
     fn reopen(&mut self) {
-        let wanted = {
+        let now = (self.now)();
+        let is_due = {
             let mut coms = lock(state());
             if coms.dirty {
-                self.pace.wake(Instant::now()); // a change by the user runs at the short pace at once
+                self.pace.wake(now); // a change by the user runs at the short pace at once
                 self.tries.now();
                 coms.dirty = false;
             }
-            self.tries.due(Instant::now()).then(|| coms.receivers.clone())
+            let is_due = self.tries.due(now);
+            if is_due {
+                self.awaits_card = self.inputs.follow_receivers(&coms.receivers, &mut self.opener, now);
+            }
+            is_due
         };
-        if let Some(receivers) = wanted {
-            self.inputs.open_receivers(&receivers);
-            self.inputs.reopen_returns(&mut self.cursor);
+        if is_due {
+            self.inputs.reopen_returns(&mut self.cursor, &mut self.opener, now);
         }
+        if self.awaits_card && self.card_tries.due(now) {
+            self.opener.ask();
+        }
+        self.inputs.meet(&mut self.opener, now);
     }
 
     /// Mixes one block of `sample_count` samples from the blocks that were read, and writes every output. Tells if
@@ -524,7 +547,7 @@ impl BlockWorker for Mixer {
     /// Starts from now, with each receiver at its head. Why: what came while the Tap slept is old audio.
     fn resume(&mut self) {
         self.dropouts.rest();
-        self.clock = Instant::now();
+        self.clock = (self.now)();
         self.inputs.restart();
     }
 
@@ -533,7 +556,7 @@ impl BlockWorker for Mixer {
     /// Why the demand wait is here and not in the shared loop (`SLEEPS_WITH_THE_TAP`): it comes after the look at the
     /// pace and the dropout count of the pass, as it always did here.
     fn rewire(&mut self) {
-        self.wait = self.pace.after(false, Instant::now());
+        self.wait = self.pace.after(false, (self.now)());
         // A pass is due each 5 milliseconds; one 50 milliseconds late has lost its margin (docs/ELASTIC-DSP.md step 1).
         self.dropouts.tick(Duration::from_millis(50));
         // Asleep (#36: nothing needs the Tap): wait here.
@@ -545,16 +568,24 @@ impl BlockWorker for Mixer {
 
     /// Mixes the block that is due and writes every output. Gives the time to wait before the next pass.
     fn mix_block(&mut self) -> Duration {
-        let sample_count = ((self.clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
+        let sample_count = (((self.now)().saturating_duration_since(self.clock).as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
         if sample_count == 0 {
             return self.wait;
         }
         self.clock += Duration::from_secs_f64(sample_count as f64 / RATE as f64);
         self.inputs.take_blocks(sample_count);
         let heard = self.mix_and_write(sample_count);
-        self.wait = self.pace.after(heard, Instant::now());
+        self.wait = self.pace.after(heard, (self.now)());
         self.wait
     }
+}
+
+/// The places of the engine in its opener: the receivers, the router's transmitters, the endpoints.
+const OPENER_PLACES: usize = RECEIVER_SLOTS.len() + ROUTER.len() + 3 * LINES;
+
+/// Makes what the audio thread shares with its clerk, for each place of the opener.
+fn input_shares() -> Vec<Arc<InputShare>> {
+    (0..OPENER_PLACES).map(|_| Arc::default()).collect()
 }
 
 /// Runs the engine until the Tap stops, on this thread, in the loop that the audio workers share (wbs_rackio
@@ -563,9 +594,11 @@ impl BlockWorker for Mixer {
 /// Why: the intercom must run all the time, also when no face shows. While the Tap sleeps (#36), it waits, then
 /// starts again from the head of each receiver.
 fn worker() {
+    let shares = input_shares();
+    let opener = Opener::start("coms-open", OPENER_PLACES, MatrixClerk::new(&shares));
     block_loop::run(
         || {
-            let mixer = Mixer::new();
+            let mixer = Mixer::new(Instant::now, opener, &shares);
             std::thread::sleep(mixer.wait); // the first block is due one pass after the start
             mixer
         },
@@ -622,8 +655,15 @@ pub(crate) fn mix_into<'a>(
     // block of zeros changes nothing. Why: the pre-routed crosspoints summed silence for every frame on an idle Tap
     // (Ward-Beck-Audio-Tap#38). Each source is looked at once a pass.
     let zero = |block: &[f64]| block.iter().all(|sample| *sample == 0.0);
-    let silent: Vec<bool> = (0..SOURCES.len()).map(|index| zero(source_of(index))).collect();
+    let silent: [bool; SOURCES.len()] = std::array::from_fn(|index| zero(source_of(index)));
+    // The send level of each source that is on the party line.
+    let mut party_sends = [None; SOURCES.len()];
     for ((source, destination), crosspoint) in coms.crosspoints.iter().filter(|(_, crosspoint)| crosspoint.on) {
+        if destination == "PARTY" {
+            if let Some(source_index) = SOURCES.iter().position(|other| other == source) {
+                party_sends[source_index] = Some(crosspoint.decibels);
+            }
+        }
         if source == destination {
             continue;
         }
@@ -642,14 +682,11 @@ pub(crate) fn mix_into<'a>(
     party.clear();
     party.extend_from_slice(&mix[destination_index("PARTY")]);
     for (source_index, endpoint) in SOURCES.iter().enumerate().take(2 + 3 * LINES).skip(2) {
-        let crosspoint = coms.crosspoint(endpoint, "PARTY");
-        if !crosspoint.on {
-            continue;
-        }
+        let Some(decibels) = party_sends[source_index] else { continue };
         if silent[source_index] && zero(party) {
             continue; // the party and this voice are silence: nothing to add
         }
-        let (gain, own) = (linear_gain(crosspoint.decibels), source_of(source_index));
+        let (gain, own) = (linear_gain(decibels), source_of(source_index));
         let block = &mut mix[destination_index(endpoint)];
         for sample_index in 0..sample_count.min(own.len()) {
             block[sample_index] += party[sample_index] - gain * own[sample_index];
@@ -673,12 +710,18 @@ pub(crate) fn mix_block(coms: &Coms, sources: &BTreeMap<&str, &Vec<f64>>, cues: 
 #[path = "engine_tests.rs"]
 mod engine_tests;
 
+/// The recorded blocks of a run, the proof that a warm pass allocates nothing, and what comes later.
+#[cfg(test)]
+#[path = "matrix_tests.rs"]
+pub(crate) mod matrix_tests;
+
 /// Drives the engine's `pass` with no thread and reads the samples that come out.
 #[cfg(test)]
 mod pass_tests {
     use super::*;
     use crate::own_process::alone;
     use wbs_rackio::block_loop::BlockWorker;
+    use wbs_rackio::{HeldReader, Reader};
 
     /// Gives the last block of the largest size that was written into flow `id`.
     fn last_block(id: &str) -> Vec<f32> {
@@ -699,14 +742,14 @@ mod pass_tests {
         source.set_clock_locked(false);
         source.birth();
         wbs_mxl::register_flow(source.clone());
-        let mut mixer = Mixer::new();
+        let mut mixer = Mixer::new(Instant::now, Opener::new(OPENER_PLACES), &input_shares());
         // The output gets its ring before the block that the test reads, as a reader's want would give it one.
         let out = mixer.outputs.microphones[LINES - 1].clone();
         out.set_clock_locked(false);
         out.birth();
         let endpoint = &mut mixer.inputs.endpoints[3 * LINES - 1];
-        endpoint.source = source.flow_id.clone();
-        endpoint.reader = Reader::open(&source.flow_id);
+        endpoint.change(&source.flow_id);
+        endpoint.reader = Reader::open(&source.flow_id).and_then(HeldReader::new);
         endpoint.restart();
         let block: Vec<f64> = (0..MAXIMUM_BLOCK).map(|sample_index| sample_index as f64 / MAXIMUM_BLOCK as f64).collect();
         for microphone_on in [true, false] {
