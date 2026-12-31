@@ -209,15 +209,20 @@ impl Plugin for StandInRacks {
     }
 }
 
-/// Writes `levels` every five milliseconds until `done` tells true, at most 90 seconds.
+/// Writes `levels` about every five milliseconds until `done` tells true, at most 90 seconds. Each time it writes as many samples
+/// as the time that went by. Why: a writer that is a little slower than its reader leaves gaps, and `done` had to meet a moment
+/// without one.
 fn write_until(what: &str, levels: &[(&Arc<MxlFlow>, f64)], done: impl Fn() -> bool) {
     let start = Instant::now();
+    let mut written = 0;
     while !done() {
         assert!(start.elapsed() < Duration::from_secs(90), "waited for {what}: {}", crate::status());
         wbs_rackio::demand::want();
+        let due = (start.elapsed().as_secs_f64() * f64::from(RATE)) as usize - written;
         for (flow, level) in levels {
-            write_level(flow, *level, 240);
+            write_level(flow, *level, due);
         }
+        written += due;
         std::thread::sleep(Duration::from_millis(5));
     }
 }
