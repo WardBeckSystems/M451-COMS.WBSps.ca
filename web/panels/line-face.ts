@@ -28,7 +28,7 @@ export function lineFace(frame: Frame, state: Coms, lineNumber: number, wide: bo
     talk: coms.crosspoint('TALK', endpoint).on, cue: coms.crosspoint('PROGRAM', endpoint).on, party: coms.crosspoint(endpoint, 'PARTY').on,
     talk_db: coms.crosspoint('TALK', endpoint).db, cue_db: coms.crosspoint('PROGRAM', endpoint).db,
     ...Object.fromEntries(LINES.filter((other) => other !== lineNumber).flatMap((other) => [[`to_${kind}${other}`, coms.crosspoint(endpoint, `${kind}${other}`).on], [`from_${kind}${other}`, coms.crosspoint(`${kind}${other}`, endpoint).on]])),
-    // TALK and LISTEN to every one: partly on while only some of the crosspoints are on (XTM #409)
+    // TALK and LISTEN to every one: partly on while only some of the crosspoints are on (XTM (Ward-Beck XTM console) #409)
     talk_all: allLit(others(kind, lineNumber).map((other) => coms.crosspoint(endpoint, other).on), counts, 'talk_all'),
     listen_all: allLit(others(kind, lineNumber).map((other) => coms.crosspoint(other, endpoint).on), counts, 'listen_all'),
     // the keys assigned to other targets (web/keys.ts): their lamps

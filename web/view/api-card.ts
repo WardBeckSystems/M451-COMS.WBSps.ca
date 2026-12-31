@@ -16,7 +16,7 @@ import { knobOf } from './knobs';
 import { others, KIND_WORD } from '../panels/receivers';
 import { ComsControlsView } from './controls';
 
-/** Gives the value of a key that speaks for many crosspoints: true, false, or PARTLY when only some are on (XTM #409). */
+/** Gives the value of a key that speaks for many crosspoints: true, false, or PARTLY when only some are on (XTM (Ward-Beck XTM console) #409). */
 const litWord = (crosspoints: boolean[]): string => { const lit = litOf(crosspoints); return lit === 'partly' ? `PARTLY, ${crosspoints.filter(Boolean).length} of ${crosspoints.length}` : String(lit); };
 
 /** What each control is on the Audio Tap, for the card at a resting pointer. Why: ComsView is made of layers, one job in each file. */

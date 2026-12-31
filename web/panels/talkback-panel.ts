@@ -57,7 +57,7 @@ export function talkbackFace(state: Coms): string {
   return onPanel(intercomKeys(partlyTitles(panelHtml({ id: 'M451' }, M451_PANEL, {
     op_talk: state.op_talk, prod_talk: state.prod_talk, slate: state.slate, threshold_db: state.threshold_db, level_db: state.level_db,
     ...Object.fromEntries(BUSES.map((bus) => [`to_${bus}`, coms.crosspoint('TALK', bus).on])),
-    // ALL: partly on while TALK goes to only some of the buses (XTM #409)
+    // ALL: partly on while TALK goes to only some of the buses (XTM (Ward-Beck XTM console) #409)
     to_ALL: allLit(BUSES.map((bus) => coms.crosspoint('TALK', bus).on), counts, 'to_ALL'),
   }), counts)), M451_EXTRA);
 }
