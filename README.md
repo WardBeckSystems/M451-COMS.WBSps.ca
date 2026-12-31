@@ -881,6 +881,29 @@ Good to know:
 | **M7886 Announcer Turret** ×8, each with its mic chain | TURRETS tabs, a bucket per turret: the turret (four wide; MIC ON / OFF, TALKBACK, SPEAKER and HEADSET levels, its mic picked at the RX lamp; DIM beside MIC ON: while its patched mic is open the speaker goes down by `dim_db`, -20 dB by default, in 10 ms, the headset does not, COMS#3) then its mic's processing, the insert buckets' own modules and DSP: **M467** gate → **M462B** EQ → **M466** compressor (its **M466M** meter beside it), ids `M467.41` / `M462B.41` / `M466.41` for TURRET 1 … `.48` for TURRET 8 (user, 2026-12-10: "turret then channel of processing for the microphone"). The Tap wires them by itself (`wire_chains`: the turret's raw mic out on `wbs-coms-stnin<n>`, each module fed by the one before, `/api/racks`; a module already receiving something is left alone) and hears the turret's mic from the M466's output (`wbs-rack-m466-4n`) while the chain runs, dry while it does not; each module's IN key is its bypass. `GET /api/coms` `stn[i].chain`, `stn[i].chain_live` |
 | **M7003 MICROCOM III** (four wide) | the MicroCOM III Assignment Software of [Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) (submodule `Microcom-Simulator/`, `src/mc3`) on its 80 × 25 screen; click it to type (Alt+1 … Alt+0 = F1 … F10). Its matrix engine (150 productions × 64 ports, production n is venue n) runs in the Tap ([Microcom-Simulator](https://github.com/WardBeckSystems/Microcom-Simulator) `rust/`, `/api/microcom`: the software's WebSocket carried over HTTP, open / send / poll / close); without the Tap the simulator's own engine runs in this browser. The software's status panel says which ("Matrix Engine:") |
 
+### The TALK row: four talk groups
+
+The TALK row has four keys. Each key talks to its own group of destinations of the matrix. The row is in the footer of
+the XTM, so it is at hand in each view (`mountTalkRow(host)` in [web/talk-row.ts](web/talk-row.ts) puts it in any
+element; it moves to the meter bridge when that exists).
+
+| Part | What it does |
+|---|---|
+| Name (it ends in `:`) | Shows the name of the group. A push opens the sheet of the group. |
+| TALK key | A tap latches the key, and a second tap lets it go. A hold talks while you hold. The key is lit while the group talks, in each window. The key of an empty group opens the sheet. |
+| Sheet | NAME (12 characters at most) and a box for each destination, by family. SAVE sends the group to the Tap. A refusal stays on the sheet in the Tap's words. CANCEL changes nothing. |
+| NO MIC | No microphone is picked for OPERATOR on the M451. The keys do nothing. |
+
+- A group carries the OPERATOR microphone only, through its own compressor (the THRESHOLD and LEVEL of the M451). It has no PRODUCER and no SLATE.
+- The voice reaches each destination at the level of its TALK crosspoint (0 dB when it was never set). No crosspoint changes.
+- A destination in two talking groups gets the voice one time. Where OPERATOR TALK already reaches, the group adds nothing.
+- The Tap keeps the names and the destinations (`talk_groups` in coms.json). It never keeps a talk key: after a restart no group talks.
+- A latched group keeps the Tap awake when no page is open.
+- No Tap, or a Tap from before the talk groups: there is no row.
+- API: `GET /api/coms/talk-groups` gives `{"microphone", "patched", "groups": [{"number", "name", "destinations", "talk"}]}`. `POST` takes `{"number": 1, "talk": true}` or `{"number": 1, "name": "CREW", "destinations": ["TB1", "PNL3"]}` and answers with the new state. An unknown destination, or talk for an empty group, is an error and changes nothing.
+- Parameters: `coms/group/<1-4>/talk` (let go when its control connection closes) and `coms/group/<1-4>/name`.
+- Not built yet: the control room does not dim while a group talks. That needs the rooms of the monitor (XTM #402).
+
 Each bus is an MXL flow (`wbs-coms-tb1` … `tb4`, `wbs-coms-party`) for the router and each receiver. The
 [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio (`rust/`). Rest the
 pointer on a key, knob or cell to see its API call. Without the Tap, the modules show in colour with nothing lit. The

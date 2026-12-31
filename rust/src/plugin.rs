@@ -27,6 +27,8 @@ impl Plugin for ComsPlugin {
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(Ok(json_reply(&crate::status()))),
+            // The four talk groups of the TALK row (talk_groups.rs): a small reply, asked each second.
+            "/api/coms/talk-groups" => Some(Ok(json_reply(&crate::talk_groups_status()))),
             // Who talks to whom (talk.rs): the captioner and the ANC (Ancillary data) receivers read it some times a second.
             "/api/coms/talk" => {
                 // The audio thread waits for this lock: it is given back before the text is made.
@@ -43,6 +45,7 @@ impl Plugin for ComsPlugin {
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
             "/api/coms" => Some(loads_object(body).and_then(|request| crate::post(&request)).map(|report| json_reply(&report))),
+            "/api/coms/talk-groups" => Some(loads_object(body).and_then(|request| crate::talk_groups_post(&request)).map(|report| json_reply(&report))),
             // An endpoint's report (endpoint.rs): its label, error, A/B leg and chain.
             "/api/coms/endpoint" => {
                 let report: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
@@ -169,6 +172,11 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
             on.push(format!("{source_name} {:+.1} dB", crosspoint["db"].as_f64().unwrap_or(0.0)));
         }
     }
+    // A talking group (talk_groups.rs): the OPERATOR microphone is an input of this output only while the group talks.
+    if wbs_rackio::lock(crate::state()).talk_groups.reaches(&destination) {
+        hop = hop.flow(receiver("op"));
+        on.push("TALK GROUP (the OPERATOR microphone)".to_string());
+    }
     let talk = on.iter().any(|source_name| source_name.starts_with("TALK"));
     if talk {
         hop = hop.step(format!(
@@ -221,6 +229,13 @@ pub fn params() -> Vec<wbs_plugin::params::Parameter> {
             parameters.push(if air { on.on_air() } else { on });
             parameters.push(Parameter::number(MODULE, format!("{path}/level"), format!("{label} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("{pointer}/db")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "db": $v}}}}"#)));
         }
+    }
+    // The talk groups of the TALK row: the key (held or latched, let go when its control connection closes) and the name.
+    const GROUPS: &str = "/api/coms/talk-groups";
+    for number in 1..=crate::talk_groups::TALK_GROUPS {
+        let index = number - 1;
+        parameters.push(Parameter::boolean(MODULE, format!("coms/group/{number}/talk"), format!("TALK GROUP {number} · TALK")).read(GROUPS, format!("/groups/{index}/talk")).write(GROUPS, format!(r#"{{"number": {number}, "talk": $v}}"#)).on_air().momentary());
+        parameters.push(Parameter::text(MODULE, format!("coms/group/{number}/name"), format!("TALK GROUP {number} · NAME")).read(GROUPS, format!("/groups/{index}/name")).write(GROUPS, format!(r#"{{"number": {number}, "name": $v}}"#)));
     }
     let inputs: Vec<&str> = std::iter::once("").chain(crate::IFB_BUSES).chain(crate::SOURCES).collect();
     for number in 1..=8 {
@@ -290,10 +305,11 @@ mod tests {
 
     #[test]
     fn every_parameter_reads_a_value_and_its_body_parses() {
-        let status = crate::status();
+        let (status, groups) = (crate::status(), crate::talk_groups_status());
         for parameter in super::params() {
-            if let Some((_, pointer)) = &parameter.get {
-                assert!(status.pointer(pointer).is_some(), "{} reads nothing at {pointer}", parameter.path);
+            if let Some((route, pointer)) = &parameter.get {
+                let reply = if route == "/api/coms/talk-groups" { &groups } else { &status };
+                assert!(reply.pointer(pointer).is_some(), "{} reads nothing at {pointer}", parameter.path);
             }
             let probe = match &parameter.kind {
                 wbs_plugin::params::Kind::Text | wbs_plugin::params::Kind::Enum(_) => serde_json::json!(""),
@@ -310,10 +326,17 @@ mod tests {
         let parameters = super::params();
         let momentary: Vec<&str> = parameters.iter().filter(|parameter| parameter.momentary).map(|parameter| parameter.path.as_str()).collect();
         let mut expected = vec!["coms/talkback/op".to_string(), "coms/talkback/prod".to_string()];
+        expected.extend((1..=4).map(|number| format!("coms/group/{number}/talk")));
         expected.extend((1..=8).map(|number| format!("coms/stn/{number}/talkback")));
         assert_eq!(momentary, expected);
         for parameter in parameters.iter().filter(|parameter| parameter.momentary) {
             let (route, body) = parameter.body(&serde_json::json!(false)).unwrap();
+            if route == "/api/coms/talk-groups" {
+                // The key of a talk group: the body lets the key go, and the route takes it.
+                assert_eq!(body["talk"], serde_json::json!(false), "{}", parameter.path);
+                crate::talk_groups_post(body.as_object().unwrap()).unwrap();
+                continue;
+            }
             assert_eq!(route, "/api/coms");
             let change = crate::body::parse(body.as_object().unwrap()).unwrap();
             let released = [change.operator_talk, change.producer_talk, change.turret.and_then(|turret| turret.talkback)];
