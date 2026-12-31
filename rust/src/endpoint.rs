@@ -143,20 +143,23 @@ pub(crate) fn status(slot: &str) -> Value {
 
 /// Takes a report of the endpoint (POST /api/coms/endpoint {slot, label?, error?, ab?, chain_live?}) into the state.
 /// Why: GET /api/coms shows the label, the errors, the A/B leg and the chain of each endpoint as before.
+///
+/// A report of a slot that is no endpoint is not taken, and its texts are cut to `LONGEST_TEXT` characters.
 pub(crate) fn apply(coms: &mut Coms, report: &Value) {
-    let Some(slot) = report["slot"].as_str() else { return };
+    let Some(slot) = report["slot"].as_str().filter(|slot| is_endpoint(slot)) else { return };
+    let short = |text: &str| text.chars().take(LONGEST_TEXT).collect::<String>();
     if let Some(label) = report["label"].as_str() {
         if label.is_empty() {
             coms.labels.remove(slot);
         } else {
-            coms.labels.insert(slot.to_string(), label.to_string());
+            coms.labels.insert(slot.to_string(), short(label));
         }
     }
     if let Some(error) = report["error"].as_str() {
         if error.is_empty() {
             coms.endpoint_errors.remove(slot);
         } else {
-            coms.endpoint_errors.insert(slot.to_string(), error.to_string());
+            coms.endpoint_errors.insert(slot.to_string(), short(error));
         }
     }
     match report["ab"].as_str() {
@@ -179,6 +182,14 @@ pub(crate) fn apply(coms: &mut Coms, report: &Value) {
             coms.turrets[number - 1].chain_live = live;
         }
     }
+}
+
+/// The most characters of a label or an error in a report.
+const LONGEST_TEXT: usize = 256;
+
+/// Tells if `slot` is an endpoint: a kind of `ENDPOINT_KINDS` and a number from 1 to `LINES`, as `stn1`.
+fn is_endpoint(slot: &str) -> bool {
+    ENDPOINT_KINDS.iter().any(|kind| (1..=LINES).any(|number| slot.strip_prefix(kind).is_some_and(|rest| rest == number.to_string())))
 }
 
 /// The talk of a worker process with the COMS process: the receiver it last heard, and the report to send.
@@ -416,6 +427,16 @@ mod tests {
         assert!(resting(&receiver, &select), "no reader, no sound card, no backup leg");
         let wanted = ReceiverInput { source: "wbs-nothing-here".into(), ..ReceiverInput::default() };
         assert!(resting(&wanted, &select), "a receiver that is not found yet rests too (the 1 s look still runs)");
+    }
+
+    #[test]
+    fn only_a_real_endpoint_is_taken_and_its_texts_are_short() {
+        let mut coms = Coms::new();
+        for slot in ["stn1", "pnl8", "stn0", "stn01", "stn99", "other", "é"] {
+            apply(&mut coms, &json!({"slot": slot, "label": "é".repeat(1000), "error": "e".repeat(1000), "ab": "A"}));
+        }
+        assert_eq!((coms.labels.len(), coms.endpoint_errors.len(), coms.ab.len()), (2, 2, 2));
+        assert_eq!((coms.labels["stn1"].chars().count(), coms.endpoint_errors["pnl8"].len()), (LONGEST_TEXT, LONGEST_TEXT));
     }
 
     #[test]
