@@ -86,7 +86,7 @@ export function heldKeyAt(target: Element, root: HTMLElement, render: () => void
   if (moduleId.startsWith('M7886.') && key === 'talkback') {
     const turretNumber = +moduleId.slice(6);
     // The lamp is on the key itself while it is held: the rack is not drawn again for it.
-    const show = (on: boolean) => root.querySelector(`button[data-ir-key="talkback"][data-ir-mod="M7886.${turretNumber}"]`)?.classList.toggle('active', on);
+    const show = (on: boolean) => [...root.querySelectorAll<HTMLElement>('button[data-ir-key="talkback"]')].find((talkback) => talkback.dataset.irMod === moduleId)?.classList.toggle('active', on);
     return { name: `coms/stn/${turretNumber}/talkback`, manner: 'hold_only', lit: false, turn: (on) => { coms.set({ stn: { n: turretNumber, talkback: on } }); show(on); } };
   }
   if (/^(M494|M7880|M7888)\./.test(moduleId)) return panelKey(moduleId, key, render);
