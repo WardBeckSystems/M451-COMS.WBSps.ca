@@ -21,17 +21,26 @@
 //! the COMS process), both from its link thread (coms-<slot>-link), never from the audio loop (Tap #35). In one
 //! process it reads and writes the state itself.
 //!
+//! The opener thread of the endpoint (coms-<slot>-open: wbs_rackio opener.rs, clerk.rs) opens its flows and its sound card and
+//! makes the reports, so that a pass of the audio thread opens no file and allocates nothing
+//! (WardBeckSystems/WBSps.ca-Site-building-tools#64).
+//!
 //! Why a separate file: one endpoint is one job, apart from the matrix (engine.rs).
 
 use crate::chain::{chain_module, rack_out, ChainReturn, CHAIN};
+use crate::clerk::{EndpointClerk, EndpointNews, BACKUP, CHAIN_RETURN, ENDPOINT_PLACES, LEGS, RECEIVER};
 use crate::failover::Select;
 use crate::inputs::ReceiverInput;
 use crate::{lock, state, Coms, LINES, RATE};
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
-use wbs_mxl::MxlFlow;
-use wbs_rackio::{IdleWait, Reader, MAXIMUM_BLOCK};
+use wbs_mxl::{CommitWatch, MxlFlow};
+use wbs_rackio::block_loop::Every;
+use wbs_rackio::dropouts::Counts;
+use wbs_rackio::opener::Opener;
+use wbs_rackio::{Reader, MAXIMUM_BLOCK};
 
 /// The kinds of endpoint, as their receiver slots name them (line1 …, pnl1 …, stn1 …). Why: the plan of a split Tap
 /// names the workers by these kinds (host/racks.toml).
@@ -187,7 +196,7 @@ pub(crate) fn apply(coms: &mut Coms, report: &Value) {
 /// seconds. On the audio thread that stopped the endpoint's ring; the matrix then read old audio and jumped, hundreds
 /// of times a minute (Ward-Beck-Audio-Tap#35). Its own thread does the HTTP; the audio thread only swaps values.
 #[derive(Default)]
-struct Link {
+pub(crate) struct Link {
     want: Mutex<Option<String>>,
     say: Mutex<Option<Value>>,
 }
@@ -223,7 +232,7 @@ impl Link {
 
 /// Gives the receiver of `slot`: from the state (this process holds it) or the last one that the link heard (a
 /// worker process). Never waits on another thread for long. Why: see the file comment and `Link`.
-fn wanted(slot: &str, link: Option<&Link>) -> Option<String> {
+pub(crate) fn wanted(slot: &str, link: Option<&Link>) -> Option<String> {
     match link {
         None => Some(lock(state()).receivers.get(slot).cloned().unwrap_or_default()),
         Some(link) => link.want.try_lock().ok().and_then(|receiver| receiver.clone()),
@@ -238,8 +247,8 @@ fn wanted_remote(slot: &str) -> Option<String> {
 }
 
 /// Sends a report: into the state, or to the link, which sends it to the COMS process. Gives false when the link was
-/// busy (the caller sends it again next pass). Why: see `apply` and `Link`.
-fn report(report: &Value, link: Option<&Link>) -> bool {
+/// busy (the caller sends it again later). Why: see `apply` and `Link`.
+pub(crate) fn report(report: &Value, link: Option<&Link>) -> bool {
     match link {
         None => {
             apply(&mut lock(state()), report);
@@ -267,144 +276,229 @@ const REST_WAKE: Duration = Duration::from_millis(80);
 /// Why: 24 endpoints on a 5 millisecond loop took about 25 % of one core with nothing routed (Ward-Beck-Audio-Tap#38). With
 /// no receiver the endpoint writes silence: once each 80 milliseconds is enough to keep its flow and the turret's chain clocked.
 fn resting(receiver: &ReceiverInput, select: &Select) -> bool {
-    receiver.reader.is_none() && receiver.sound_card.is_none() && select.backup.reader.is_none()
+    receiver.reader.is_none() && !receiver.has_card() && select.backup.reader.is_none()
+}
+
+/// Locks `mutex` when it is free now. Why: the audio thread of an endpoint waits for nobody.
+fn try_lock<Content>(mutex: &Mutex<Content>) -> Option<MutexGuard<'_, Content>> {
+    match mutex.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
+
+/// What the audio thread of one endpoint keeps from one pass to the next.
+///
+/// Why: `pass` does one block and comes back, so a test can drive the endpoint one pass at a time.
+struct Endpoint {
+    slot: String,
+    link: Option<Arc<Link>>,
+    out: Arc<MxlFlow>,
+    /// The raw microphone of a turret goes out to its chain, and the end of the chain comes back.
+    send: Option<Arc<MxlFlow>>,
+    chain_return: Option<ChainReturn>,
+    receiver: ReceiverInput,
+    select: Select,
+    block: [Vec<f64>; 2],
+    dropouts: &'static Counts,
+    /// The monotonic clock. A test gives its own.
+    now: fn() -> Instant,
+    /// The time up to which the blocks are made.
+    clock: Instant,
+    /// Looks at the wanted receiver each second.
+    looks: Every,
+    opener: Opener,
+    news: Arc<EndpointNews>,
+    /// The commits of the receiver (Tap #30): an endpoint whose source writes late, or rests, waits for its next commit (at
+    /// most 20 milliseconds more) instead of padding its block with silence each 5 milliseconds.
+    watch: Option<Arc<CommitWatch>>,
+    seen: u32,
+    was_resting: bool,
+}
+
+impl Endpoint {
+    /// Makes the endpoint `kind` `number` and its clerk. `opener` gives the opener of a clerk.
+    fn new(kind: &str, number: u32, now: fn() -> Instant, opener: impl FnOnce(&str, EndpointClerk) -> Opener) -> Endpoint {
+        let slot = format!("{kind}{number}");
+        let is_turret = kind == "stn";
+        // A worker process talks to the COMS process from its own thread (Link); a thread of the COMS process uses the
+        // state.
+        let link: Option<Arc<Link>> = wbs_plugin::process::worker().is_some().then(|| Link::start(&slot));
+        let news = Arc::new(EndpointNews::default());
+        let mut endpoint = Endpoint {
+            out: crate::engine::open(&format!("{slot}rx"), &receive_label(&slot), 1),
+            send: is_turret.then(|| crate::engine::open(&format!("stnin{number}"), &format!("M7886 Announcer {number} Mic Send"), 1)),
+            chain_return: is_turret.then(|| ChainReturn::new(rack_out(&chain_module(number as usize, CHAIN.len() - 1)), now())),
+            receiver: ReceiverInput::new(&slot, "", news.shares[RECEIVER].clone()),
+            select: Select::new(&slot, news.shares[BACKUP].clone()),
+            block: [Vec::with_capacity(MAXIMUM_BLOCK), Vec::with_capacity(MAXIMUM_BLOCK)],
+            dropouts: wbs_rackio::dropouts::counter("coms"),
+            now,
+            clock: now(),
+            looks: Every::new(Duration::from_secs(1)),
+            opener: opener(&slot, EndpointClerk::new(&slot, is_turret, link.clone(), &news)),
+            news,
+            watch: None,
+            seen: 0,
+            was_resting: false,
+            link,
+            slot,
+        };
+        endpoint.opener.want(BACKUP, &endpoint.select.backup.source, now());
+        if let Some(chain) = &endpoint.chain_return {
+            endpoint.opener.want(CHAIN_RETURN, &chain.source, now());
+        }
+        endpoint
+    }
+
+    /// Tells if the endpoint rests. A receiver that is being opened does not: it is heard at the next pass.
+    fn rests(&self) -> bool {
+        resting(&self.receiver, &self.select) && !self.opener.is_waiting(RECEIVER, (self.now)())
+    }
+
+    /// Waits until the next pass is due.
+    fn wait(&self, rest: bool) {
+        if rest {
+            // Nothing to follow: sleep one rest pass. The 1 s look at the receiver still runs each pass.
+            self.dropouts.rest();
+            std::thread::sleep(REST_WAKE);
+            return;
+        }
+        let since = self.clock.elapsed();
+        if since < ACTIVE_WAKE {
+            std::thread::sleep(ACTIVE_WAKE - since);
+        }
+        // An MXL receiver that did not write since the last pass: wait for its commit (20 milliseconds at the most).
+        if let Some(watch) = self.watch.as_ref().filter(|watch| watch.seen() == self.seen) {
+            watch.wait(self.seen, wbs_mxl::WAKE_TIMEOUT);
+        }
+    }
+
+    /// Does one pass. `rest`: the endpoint rested before it.
+    fn pass(&mut self, rest: bool) {
+        if self.was_resting && !rest {
+            // Awake again: the chain return was read in rest-sized blocks; read it from its head, so that the microphone
+            // does not stay up to one rest pass late.
+            if let Some(chain) = &mut self.chain_return {
+                chain.restart();
+            }
+        }
+        self.was_resting = rest;
+        self.seen = self.watch.as_ref().map_or(0, |watch| watch.seen());
+        self.dropouts.tick(Duration::from_millis(50));
+        if wbs_rackio::demand::wait_awake() {
+            self.dropouts.rest();
+            self.clock = (self.now)();
+            self.receiver.restart();
+            self.select.backup.restart();
+        }
+        if self.looks.due((self.now)()) {
+            self.follow_wanted();
+        }
+        if self.receiver.wants_card() && !self.receiver.has_card() {
+            self.opener.ask(); // the endpoint rests meanwhile: the clerk looks at the helper thread each 80 milliseconds
+        }
+        self.meet();
+        let since = (self.now)().saturating_duration_since(self.clock);
+        let sample_count = ((since.as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
+        if sample_count > 0 {
+            self.clock += Duration::from_secs_f64(sample_count as f64 / RATE as f64);
+            self.write_block(sample_count);
+        }
+    }
+
+    /// Takes the receiver that the user wants now, when it is another one, and lets the clerk look too. It waits for
+    /// nobody: a state that is busy now is looked at in the next pass.
+    fn follow_wanted(&mut self) {
+        let now = (self.now)();
+        let Endpoint { slot, link, receiver, opener, watch, .. } = self;
+        let mut take = |want: &str| {
+            if receiver.source == want {
+                return;
+            }
+            *watch = None;
+            if let Some(reader) = receiver.reader.take() {
+                opener.give_back(reader);
+            }
+            receiver.change(want);
+            opener.want(RECEIVER, if receiver.wants_card() { "" } else { want }, now);
+        };
+        let has_looked = match link {
+            None => try_lock(state()).map(|coms| take(coms.receivers.get(slot.as_str()).map_or("", String::as_str))).is_some(),
+            Some(link) => try_lock(&link.want).map(|want| want.iter().for_each(|want| take(want))).is_some(),
+        };
+        if !has_looked {
+            self.looks.now();
+        }
+        self.opener.ask();
+    }
+
+    /// Gives back the flows that are gone, and takes those that were opened, each from its head.
+    fn meet(&mut self) {
+        let now = (self.now)();
+        let Endpoint { receiver, chain_return, select, opener, news, watch, .. } = self;
+        let mut none = None;
+        let chain_reader = chain_return.as_mut().map_or(&mut none, |chain| &mut chain.reader);
+        for (place, held) in [(RECEIVER, &mut receiver.reader), (CHAIN_RETURN, chain_reader), (BACKUP, &mut select.backup.reader)] {
+            if let Some(gone) = held.take_if(|reader| reader.is_let_go()) {
+                if place == RECEIVER {
+                    *watch = None;
+                }
+                opener.again(place, gone, now);
+            }
+        }
+        opener.meet(|place, opened| match place {
+            RECEIVER => {
+                watch.clone_from(&lock(&news.watch));
+                receiver.take_reader(opened)
+            }
+            BACKUP => select.backup.take_reader(opened),
+            _ => {
+                let Some(chain) = chain_return.as_mut() else { return Some(opened) };
+                chain.take_reader(opened, &news.shares[CHAIN_RETURN])
+            }
+        });
+    }
+
+    /// Reads one block of `sample_count` samples, picks the leg, sends it through the chain and writes it.
+    fn write_block(&mut self, sample_count: usize) {
+        self.receiver.take_into(sample_count, false, &mut self.block);
+        let block_milliseconds = sample_count as f64 * 1000.0 / RATE as f64;
+        let now = (self.now)();
+        let leg = self.select.pick(&self.receiver, &mut self.block[0], block_milliseconds, now).map_or("", |leg| leg.name());
+        let mut is_live = false;
+        if let (Some(send), Some(chain)) = (&self.send, &mut self.chain_return) {
+            wbs_mxl::write_planar(send, std::slice::from_ref(&self.block[0]));
+            is_live = chain.alive(now) && chain.take_into(sample_count, &mut self.block[0]);
+        }
+        wbs_mxl::write_planar(&self.out, std::slice::from_ref(&self.block[0]));
+        // The clerk tells the state.
+        let leg = LEGS.iter().position(|name| *name == leg).map_or(0, |place| place as u8);
+        let leg_changed = self.news.leg.swap(leg, Ordering::AcqRel) != leg;
+        if self.news.is_live.swap(is_live, Ordering::AcqRel) != is_live || leg_changed {
+            self.opener.ask();
+        }
+    }
 }
 
 /// Runs the endpoint `kind` `number` until the Tap stops. Why: see the file comment.
 pub fn run(kind: &str, number: u32) {
-    // Real-time first: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
+    // The opener thread starts first: a new thread takes the scheduling of the one that makes it.
+    let mut endpoint = Endpoint::new(kind, number, Instant::now, |slot, clerk| Opener::start(&format!("coms-{slot}-open"), ENDPOINT_PLACES, clerk));
+    // Real-time: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
     let _ = wbs_rackio::real_time::promote(wbs_rackio::real_time::PRIORITY);
-    let slot = format!("{kind}{number}");
-    let turret = kind == "stn";
-    // A worker process talks to the COMS process from its own thread (Link); a thread of the COMS process uses the
-    // state.
-    let link: Option<Arc<Link>> = wbs_plugin::process::worker().is_some().then(|| Link::start(&slot));
-    let out: Arc<MxlFlow> = crate::engine::open(&format!("{slot}rx"), &receive_label(&slot), 1);
-    // A turret's raw microphone goes out to its chain, and the end of the chain comes back.
-    let send: Option<Arc<MxlFlow>> = turret.then(|| crate::engine::open(&format!("stnin{number}"), &format!("M7886 Announcer {number} Mic Send"), 1));
-    let mut chain_return: Option<ChainReturn> = turret.then(|| ChainReturn::new(rack_out(&chain_module(number as usize, CHAIN.len() - 1))));
-    let mut receiver = ReceiverInput { name: slot.clone(), ..ReceiverInput::default() };
-    let mut select = Select::new(&slot);
-    let mut block: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
-    let dropouts = wbs_rackio::dropouts::counter("coms");
-    let mut clock = Instant::now();
-    let mut tries = Instant::now() - Duration::from_secs(10);
-    // The last report, sent again only when it changes (and each 10 s, for a COMS process that restarted).
-    let mut said = Value::Null;
-    let mut said_at = Instant::now();
-    let (mut label, mut error) = (String::new(), String::new());
-    let mut live = false;
-    // The wait for the receiver's next commit (Tap #30): an endpoint whose source writes late, or rests, waits for
-    // it (at most 20 milliseconds more) instead of padding its block with silence each 5 milliseconds.
-    let mut idle = IdleWait::new(Duration::ZERO);
-    let mut seen = 0u32;
-    let mut was_resting = false;
     loop {
-        let rest = resting(&receiver, &select);
-        if rest {
-            // Nothing to follow: sleep one rest pass. The 1 s look at the receiver below still runs each pass.
-            dropouts.rest();
-            std::thread::sleep(REST_WAKE);
-        } else {
-            let since = clock.elapsed();
-            if since < ACTIVE_WAKE {
-                std::thread::sleep(ACTIVE_WAKE - since);
-            }
-            // A MXL receiver that did not write since the last pass: wait for its commit (20 milliseconds at the most).
-            if let Some(reader) = receiver.reader.as_ref() {
-                if idle.seen() == seen {
-                    idle.wait(seen, reader);
-                }
-            }
-        }
-        if was_resting && !rest {
-            // Awake again: the chain return was read in rest-sized blocks; read it from its head, so that the microphone
-            // does not stay up to one rest pass late.
-            if let Some(chain) = chain_return.as_mut() {
-                if let Some(head) = chain.reader.as_ref().and_then(Reader::head) {
-                    chain.cursor = head;
-                }
-            }
-        }
-        was_resting = rest;
-        seen = idle.seen();
-        dropouts.tick(Duration::from_millis(50));
-        if wbs_rackio::demand::wait_awake() {
-            dropouts.rest();
-            clock = Instant::now();
-            for input in [&mut receiver, &mut select.backup] {
-                input.restart();
-            }
-        }
-        // Open the receiver again when it changes, and each second.
-        if tries.elapsed() >= Duration::from_secs(1) {
-            tries = Instant::now();
-            if let Some(want) = wanted(&slot, link.as_deref()) {
-                if receiver.source != want {
-                    receiver = ReceiverInput { name: slot.clone(), source: want.clone(), ..ReceiverInput::default() };
-                    idle.clear();
-                    label.clear();
-                    error.clear();
-                }
-                if let Some(device) = want.strip_prefix("hw:") {
-                    // Opened by a helper thread: this thread never waits for it.
-                    receiver.want_sound_card(device);
-                    error.clone_from(&receiver.card_refusal);
-                    label.clone_from(&receiver.card_label);
-                } else if !want.is_empty() && receiver.reader.is_none() {
-                    match Reader::open(&want) {
-                        Some(reader) => {
-                            error = if reader.rate() != RATE { format!("{slot}: {} Hz (COMS runs at {RATE})", reader.rate()) } else { String::new() };
-                            label = reader.label();
-                            idle.follow(&reader);
-                            receiver.reader = Some(reader);
-                            receiver.restart();
-                        }
-                        None => error = format!("{slot}: {want} not found"),
-                    }
-                } else if want.is_empty() {
-                    error.clear();
-                }
-            }
-            if let Some(chain) = chain_return.as_mut().filter(|chain| chain.reader.is_none()) {
-                if let Some(reader) = Reader::open(&chain.source) {
-                    chain.cursor = reader.head().unwrap_or(0);
-                    chain.reader = Some(reader);
-                }
-            }
-            if select.backup.reader.is_none() {
-                if let Some(reader) = Reader::open(&select.backup.source) {
-                    select.backup.reader = Some(reader);
-                    select.backup.restart();
-                }
-            }
-        }
-        let sample_count = ((clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
-        if sample_count == 0 {
-            continue;
-        }
-        clock += Duration::from_secs_f64(sample_count as f64 / RATE as f64);
-        receiver.take_into(sample_count, false, &mut block);
-        let block_milliseconds = sample_count as f64 * 1000.0 / RATE as f64;
-        let leg: Option<&'static str> = select.pick(&receiver, &mut block[0], block_milliseconds, Instant::now()).map(|leg| leg.name());
-        if let (Some(send), Some(chain)) = (&send, chain_return.as_mut()) {
-            wbs_mxl::write_planar(send, std::slice::from_ref(&block[0]));
-            live = false;
-            if chain.alive() {
-                if let Some(wet) = chain.take(sample_count) {
-                    block[0] = wet;
-                    live = true;
-                }
-            }
-        }
-        wbs_mxl::write_planar(&out, std::slice::from_ref(&block[0]));
-        let now = json!({"slot": slot, "label": label, "error": error, "ab": leg.unwrap_or(""), "chain_live": turret.then_some(live)});
-        if (now != said || said_at.elapsed() >= Duration::from_secs(10)) && report(&now, link.as_deref()) {
-            said = now;
-            said_at = Instant::now();
-        }
+        let rest = endpoint.rests();
+        endpoint.wait(rest);
+        endpoint.pass(rest);
     }
 }
+
+/// The recorded blocks of a run, the proof that a warm pass allocates nothing, and what comes later.
+#[cfg(test)]
+#[path = "endpoint_tests.rs"]
+mod endpoint_tests;
 
 #[cfg(test)]
 mod tests {
@@ -412,7 +506,7 @@ mod tests {
 
     #[test]
     fn an_endpoint_with_no_receiver_rests() {
-        let (receiver, select) = (ReceiverInput::default(), Select::new("stn1"));
+        let (receiver, select) = (ReceiverInput::default(), Select::new("stn1", Arc::default()));
         assert!(resting(&receiver, &select), "no reader, no sound card, no backup leg");
         let wanted = ReceiverInput { source: "wbs-nothing-here".into(), ..ReceiverInput::default() };
         assert!(resting(&wanted, &select), "a receiver that is not found yet rests too (the 1 s look still runs)");

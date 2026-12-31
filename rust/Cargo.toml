@@ -21,3 +21,6 @@ wbs-tally = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", 
 
 [build-dependencies]
 wbs-plugin-build = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "f330fde46c136f02f7dd2417459c80ca3eb22f76" }
+
+[dev-dependencies]
+wbs-pass-proof = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "f330fde46c136f02f7dd2417459c80ca3eb22f76" }

@@ -105,6 +105,7 @@
 //! ```
 
 mod chain;
+mod clerk;
 mod endpoint;
 mod engine;
 mod failover;
