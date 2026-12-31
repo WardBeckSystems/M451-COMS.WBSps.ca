@@ -17,13 +17,13 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::block_loop::{self, BlockWorker, Every};
 use wbs_rackio::pace::Pace;
-use wbs_rackio::{lock, Reader, MAX_BLOCK, RING_S};
+use wbs_rackio::{lock, Reader, MAXIMUM_BLOCK, RING_SECONDS};
 
 /// Makes and registers an MXL (Media eXchange Layer) output flow wbs-coms-<id> with `channel_count` channels at 48 kHz. Why: each COMS output is a flow
 /// that the router and the receivers can take.
 pub(crate) fn open(id: &str, label: &str, channel_count: usize) -> Arc<MxlFlow> {
     let mxl_engine = engine();
-    let flow = Arc::new(MxlFlow::new(&mxl_engine.shm_base_dir(), &mxl_engine.domain_id(), &flow_id(id), label, RATE, channel_count, RATE as usize * RING_S, 256, "rack"));
+    let flow = Arc::new(MxlFlow::new(&mxl_engine.shared_memory_base_folder(), &mxl_engine.domain_id(), &flow_id(id), label, RATE, channel_count, RATE as usize * RING_SECONDS, 256, "rack"));
     wbs_mxl::register_flow(flow.clone());
     flow
 }
@@ -467,7 +467,7 @@ impl Mixer {
     /// Opens the output flows and makes every receiver, none of them open yet.
     fn new() -> Mixer {
         let outputs = open_outputs();
-        wbs_log::info("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
+        wbs_log::information("coms", "COMS: talk buses, lines, party bus and IFBs transmitting");
         Mixer {
             outputs,
             inputs: Inputs::new(),
@@ -545,7 +545,7 @@ impl BlockWorker for Mixer {
 
     /// Mixes the block that is due and writes every output. Gives the time to wait before the next pass.
     fn mix_block(&mut self) -> Duration {
-        let sample_count = ((self.clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAX_BLOCK);
+        let sample_count = ((self.clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
         if sample_count == 0 {
             return self.wait;
         }
@@ -679,7 +679,7 @@ mod pass_tests {
     fn last_block(id: &str) -> Vec<f32> {
         let reader = Reader::open(id).expect("the flow is registered");
         let head = reader.head().expect("the flow was written");
-        reader.read((head + reader.len() - MAX_BLOCK) % reader.len(), MAX_BLOCK).swap_remove(0)
+        reader.read((head + reader.ring_length() - MAXIMUM_BLOCK) % reader.ring_length(), MAXIMUM_BLOCK).swap_remove(0)
     }
 
     /// The receive of announcer 8 comes out on its microphone flow sample by sample while `MIC ON` is latched, and as
@@ -687,7 +687,7 @@ mod pass_tests {
     #[test]
     fn one_pass_carries_an_announcer_microphone_while_it_is_on() {
         let home = engine();
-        let source = Arc::new(MxlFlow::new(&home.shm_base_dir(), &home.domain_id(), "coms-pass-input", "coms-pass-input", RATE, 1, 480_000, 256, "rack"));
+        let source = Arc::new(MxlFlow::new(&home.shared_memory_base_folder(), &home.domain_id(), "coms-pass-input", "coms-pass-input", RATE, 1, 480_000, 256, "rack"));
         source.set_clock_locked(false);
         source.birth();
         wbs_mxl::register_flow(source.clone());
@@ -700,7 +700,7 @@ mod pass_tests {
         endpoint.source = source.flow_id.clone();
         endpoint.reader = Reader::open(&source.flow_id);
         endpoint.restart();
-        let block: Vec<f64> = (0..MAX_BLOCK).map(|sample_index| sample_index as f64 / MAX_BLOCK as f64).collect();
+        let block: Vec<f64> = (0..MAXIMUM_BLOCK).map(|sample_index| sample_index as f64 / MAXIMUM_BLOCK as f64).collect();
         for microphone_on in [true, false] {
             lock(state()).turrets[LINES - 1].microphone_on = microphone_on;
             wbs_mxl::write_planar(&source, std::slice::from_ref(&block));
@@ -746,7 +746,7 @@ mod pass_tests {
     fn run_worker() {
         let home = engine();
         // announcer 1's endpoint stands in the test: the worker must find it by the id that `Inputs::new` gives
-        let source = Arc::new(MxlFlow::new(&home.shm_base_dir(), &home.domain_id(), &receive_flow("stn1"), "test endpoint", RATE, 1, 480_000, 256, "rack"));
+        let source = Arc::new(MxlFlow::new(&home.shared_memory_base_folder(), &home.domain_id(), &receive_flow("stn1"), "test endpoint", RATE, 1, 480_000, 256, "rack"));
         source.set_clock_locked(false);
         source.birth();
         wbs_mxl::register_flow(source.clone());
@@ -772,7 +772,7 @@ mod pass_tests {
         let heard = || {
             let reader = Reader::open(&flow_id("mic1")).expect("registered");
             let head = reader.head().unwrap_or(0);
-            head >= 64 && reader.read((head - 64) % reader.len(), 64)[0].iter().all(|sample| *sample == 0.5)
+            head >= 64 && reader.read((head - 64) % reader.ring_length(), 64)[0].iter().all(|sample| *sample == 0.5)
         };
         wait_for("announcer 1 on the microphone flow", || wbs_mxl::write_planar(&source, std::slice::from_ref(&tone)), heard);
     }

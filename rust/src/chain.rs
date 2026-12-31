@@ -90,7 +90,7 @@ impl ChainReturn {
             self.reader = None;
             return None;
         };
-        let ring_length = reader.len().max(1);
+        let ring_length = reader.ring_length().max(1);
         // The same waiting and landing rules as the receivers (inputs.rs `wait`, `land`, Ward-Beck-Audio-Tap#35, #62).
         let written_ahead = (head + ring_length - self.cursor) % ring_length;
         if crate::inputs::wait(written_ahead, sample_count, ring_length, &mut self.holding).is_some() {
@@ -137,7 +137,7 @@ pub(crate) fn wire_chains() {
             }
             let body = json!({"id": id, "source": chain_source(turret_number, place)}).to_string();
             match wbs_plugin::route_post("/api/racks", &body) {
-                Some(Ok(_)) => wbs_log::info("coms", &format!("TURRET {turret_number}: {id} receives {}", chain_source(turret_number, place))),
+                Some(Ok(_)) => wbs_log::information("coms", &format!("TURRET {turret_number}: {id} receives {}", chain_source(turret_number, place))),
                 Some(Err(e)) => wbs_log::warn("coms", &format!("TURRET {turret_number}: {id}: {e}")),
                 None => {
                     wbs_log::warn("coms", "no /api/racks in this TAP: the turrets' mics stay dry");

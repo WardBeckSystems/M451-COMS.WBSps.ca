@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wbs_mxl::MxlFlow;
-use wbs_rackio::{IdleWait, Reader, MAX_BLOCK};
+use wbs_rackio::{IdleWait, Reader, MAXIMUM_BLOCK};
 
 /// The kinds of endpoint, as their receiver slots name them (line1 …, pnl1 …, stn1 …). Why: the plan of a split Tap
 /// names the workers by these kinds (host/racks.toml).
@@ -124,7 +124,7 @@ pub(crate) fn wake_split() {
                 match want_state.step(want, Instant::now()) {
                     Some(true) if wbs_plugin::process::wake_worker(crate_name, kind, *number) => {
                         want_state.awake = Some(true);
-                        wbs_log::info("coms", &format!("{slot}: wanted ({}), its process runs", if receiver.is_empty() { "WebRTC backup leg" } else { receiver.as_str() }));
+                        wbs_log::information("coms", &format!("{slot}: wanted ({}), its process runs", if receiver.is_empty() { "WebRTC backup leg" } else { receiver.as_str() }));
                     }
                     Some(false) if wbs_plugin::process::sleep_worker(crate_name, kind, *number) => want_state.awake = Some(false),
                     _ => {}
@@ -257,7 +257,7 @@ fn report(report: &Value, link: Option<&Link>) -> bool {
 
 /// The pass of an endpoint with a receiver: 5 milliseconds, as before. Why: the matrix reads each endpoint on a 5 millisecond clock.
 const ACTIVE_WAKE: Duration = Duration::from_millis(5);
-/// The pass of an endpoint with no receiver: one block of silence each 80 milliseconds (under MAX_BLOCK, 100 milliseconds, so the readers
+/// The pass of an endpoint with no receiver: one block of silence each 80 milliseconds (under MAXIMUM_BLOCK, 100 milliseconds, so the readers
 /// downstream do not skip ahead), as a resting rack module (racks worker.rs) and a resting place (venues mix.rs).
 const REST_WAKE: Duration = Duration::from_millis(80);
 
@@ -273,7 +273,7 @@ fn resting(receiver: &ReceiverInput, select: &Select) -> bool {
 /// Runs the endpoint `kind` `number` until the Tap stops. Why: see the file comment.
 pub fn run(kind: &str, number: u32) {
     // Real-time first: a 1 millisecond loop must not wait behind the load (Ward-Beck-Audio-Tap#34).
-    let _ = wbs_rackio::rt::promote(wbs_rackio::rt::PRIO);
+    let _ = wbs_rackio::real_time::promote(wbs_rackio::real_time::PRIORITY);
     let slot = format!("{kind}{number}");
     let turret = kind == "stn";
     // A worker process talks to the COMS process from its own thread (Link); a thread of the COMS process uses the
@@ -379,7 +379,7 @@ pub fn run(kind: &str, number: u32) {
                 }
             }
         }
-        let sample_count = ((clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAX_BLOCK);
+        let sample_count = ((clock.elapsed().as_secs_f64() * RATE as f64) as usize).min(MAXIMUM_BLOCK);
         if sample_count == 0 {
             continue;
         }
@@ -451,8 +451,8 @@ mod tests {
 
     #[test]
     fn a_rest_pass_stays_under_the_skip() {
-        // A rest pass writes about REST_WAKE of silence in one block: under MAX_BLOCK, or the readers skip ahead.
-        assert!((REST_WAKE.as_secs_f64() * RATE as f64) < MAX_BLOCK as f64);
+        // A rest pass writes about REST_WAKE of silence in one block: under MAXIMUM_BLOCK, or the readers skip ahead.
+        assert!((REST_WAKE.as_secs_f64() * RATE as f64) < MAXIMUM_BLOCK as f64);
         assert!(ACTIVE_WAKE < REST_WAKE);
     }
 }

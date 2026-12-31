@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use wbs_rackio::{lock, Reader, MAX_BLOCK};
+use wbs_rackio::{lock, Reader, MAXIMUM_BLOCK};
 
 /// One receiver: its reader (mono: the mean of its first two channels) and its read position.
 ///
@@ -184,12 +184,12 @@ pub fn sound_card_inputs() -> Vec<Value> {
 /// How far behind the writer's head a reader lands after a jump: 20 milliseconds (960 frames at 48 kHz).
 ///
 /// Why: the reader runs on its own 5 milliseconds clock and the writer (an endpoint: a thread, or another process) on its own.
-/// A reader that lands right at the head reads short blocks at each jitter of the writer; one that lands `MAX_BLOCK`
+/// A reader that lands right at the head reads short blocks at each jitter of the writer; one that lands `MAXIMUM_BLOCK`
 /// behind (as before) sits on the jump line, and each write that comes a little early jumps again: 196 jumps in 10 s
 /// of one COMS process (Ward-Beck-Audio-Tap#35).
 pub(crate) const LAND: usize = 960;
 
-/// The most a reader keeps behind the head after its block: `MAX_BLOCK` (100 milliseconds). More is old audio, and the reader
+/// The most a reader keeps behind the head after its block: `MAXIMUM_BLOCK` (100 milliseconds). More is old audio, and the reader
 /// skips to `LAND` (one counted jump).
 ///
 /// Why: a writer that stalls more than 50 milliseconds starts again on the clock (wbs_mxl `clock_head`), so its head moves
@@ -197,10 +197,10 @@ pub(crate) const LAND: usize = 960;
 /// to the delay until it passes this (Ward-Beck-Audio-Tap#35). It must stay above the largest burst of a writer: the
 /// capture bridge writes the master flow in 40 milliseconds bursts (parec --latency-msec=40), and a limit of 50 milliseconds jumped on it
 /// every few hundred milliseconds.
-pub(crate) const KEEP: usize = MAX_BLOCK;
+pub(crate) const KEEP: usize = MAXIMUM_BLOCK;
 
 /// Gives the read position for a block of `sample_count` from `cursor`, with `written_ahead` frames written ahead of it in a ring of `ring_length`,
-/// and whether that is a jump (a gap: a dropout). Behind by more than `n + KEEP` (n is at most `MAX_BLOCK`), the reader
+/// and whether that is a jump (a gap: a dropout). Behind by more than `n + KEEP` (n is at most `MAXIMUM_BLOCK`), the reader
 /// goes to `n + LAND` behind the head.
 ///
 /// Why: one rule for the COMS receivers and the endpoints, testable without a ring (see `LAND`, `KEEP`).
@@ -215,7 +215,7 @@ pub(crate) fn land(cursor: usize, written_ahead: usize, sample_count: usize, rin
 }
 
 /// Tells whether a reader with `written_ahead` frames between it and its writer's head (ring of `ring_length`) must wait this block of
-/// `sample_count`: Some(true) when the writer just went back behind it (by up to `MAX_BLOCK`: a new hold), Some(false) while it
+/// `sample_count`: Some(true) when the writer just went back behind it (by up to `MAXIMUM_BLOCK`: a new hold), Some(false) while it
 /// holds and the writer is not yet `n + LAND` ahead (where a landing puts it), None to read. A writer that went back
 /// further started again: `land` jumps to it.
 ///
@@ -224,7 +224,7 @@ pub(crate) fn land(cursor: usize, written_ahead: usize, sample_count: usize, rin
 /// sample once, in order. The writer's head should not go back at all (wbs_mxl `ClockedWriter::burst`).
 pub(crate) fn wait(written_ahead: usize, sample_count: usize, ring_length: usize, holding: &mut bool) -> Option<bool> {
     let back = ring_length - written_ahead;
-    if written_ahead > ring_length / 2 && back <= MAX_BLOCK {
+    if written_ahead > ring_length / 2 && back <= MAXIMUM_BLOCK {
         let new = !*holding;
         *holding = true;
         return Some(new);
@@ -247,7 +247,7 @@ impl ReceiverInput {
     /// nothing is lost (Ward-Beck-Audio-Tap#62). The log names the input and the distance.
     fn jumped(&mut self, written_ahead: usize, to: usize, ring_length: usize) {
         let Some(reader) = &self.reader else { return };
-        let milliseconds = wbs_rackio::dropouts::distance_ms(written_ahead, ring_length, reader.rate());
+        let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.rate());
         let skip = (to + ring_length - self.cursor) % ring_length;
         let quiet = milliseconds >= 0.0 && skip <= RATE as usize && {
             reader.read_into(self.cursor, skip, &mut self.read_buffers);
@@ -348,11 +348,11 @@ impl ReceiverInput {
             self.reader = None;
             return;
         };
-        let ring_length = reader.len().max(1);
+        let ring_length = reader.ring_length().max(1);
         let written_ahead = (head + ring_length - self.cursor) % ring_length;
         if let Some(new) = wait(written_ahead, sample_count, ring_length, &mut self.holding) {
             if new && self.settle.is_none_or(|until| Instant::now() >= until) {
-                let milliseconds = wbs_rackio::dropouts::distance_ms(written_ahead, ring_length, reader.rate());
+                let milliseconds = wbs_rackio::dropouts::distance_milliseconds(written_ahead, ring_length, reader.rate());
                 wbs_rackio::dropouts::counter("coms").held_on(&self.input(), milliseconds);
             }
             return;
@@ -447,7 +447,7 @@ mod tests {
         assert!(jumped);
         assert_eq!((cursor + sample_count + LAND) % ring_length, (ring_length - 10 + sample_count + KEEP + 1) % ring_length);
         // A reader that slept 100 milliseconds takes its whole block: no jump.
-        assert_eq!(land(1000, MAX_BLOCK + LAND, MAX_BLOCK, ring_length), (1000, false));
+        assert_eq!(land(1000, MAXIMUM_BLOCK + LAND, MAXIMUM_BLOCK, ring_length), (1000, false));
         // A writer that writes 40 milliseconds at once (the capture bridge), right after a landing: no jump.
         assert!(!land(cursor, sample_count + LAND + 1920, sample_count, ring_length).1);
     }
@@ -531,7 +531,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
     }
 
-    /// `wait`: a writer behind by up to `MAX_BLOCK` holds; further back is a restart (land jumps); a holding reader
+    /// `wait`: a writer behind by up to `MAXIMUM_BLOCK` holds; further back is a restart (land jumps); a holding reader
     /// waits until the writer is `n + LAND` ahead.
     #[test]
     fn wait_holds_only_for_a_writer_a_little_behind() {
@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(wait(sample_count, sample_count, ring_length, &mut holding), Some(false), "not yet a block and LAND ahead");
         assert_eq!(wait(sample_count + LAND, sample_count, ring_length, &mut holding), None);
         assert!(!holding);
-        assert_eq!(wait(ring_length - MAX_BLOCK - 1, sample_count, ring_length, &mut holding), None, "far back: a restart, land jumps");
+        assert_eq!(wait(ring_length - MAXIMUM_BLOCK - 1, sample_count, ring_length, &mut holding), None, "far back: a restart, land jumps");
     }
 
     /// A restart marks one `SETTLE` as a resync (the wake of the Tap is no dropout), and keeps the place of a reader

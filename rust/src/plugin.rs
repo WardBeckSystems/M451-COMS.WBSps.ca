@@ -5,7 +5,7 @@
 //! Why a separate file: the plugin contract (wbs_plugin) is one job, apart from the engine. lib.rs exports `plug`,
 //! and the Tap host calls it.
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 /// The COMS plugin. Why: the host registers one object for each plugin.
@@ -30,7 +30,7 @@ impl Plugin for ComsPlugin {
             // Who talks to whom (talk.rs): the captioner and the ANC (Ancillary data) receivers read it some times a second.
             "/api/coms/talk" => Some(Ok(json_reply(&crate::talk::talking(&wbs_rackio::lock(crate::state()))))),
             // An endpoint's receiver (endpoint.rs): its own process reads it each 1 s.
-            "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::qs_first(_query, "slot").unwrap_or_default())))),
+            "/api/coms/endpoint" => Some(Ok(json_reply(&crate::endpoint::status(&wbs_plugin::reply::query_value(_query, "slot").unwrap_or_default())))),
             _ => None,
         }
     }
@@ -38,7 +38,7 @@ impl Plugin for ComsPlugin {
     /// Serves POST /api/coms. Why: the face, IS-07, IS-12 and LOGIC change the rack through it.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
-            "/api/coms" => Some(loads_obj(body).and_then(|request| crate::post(&request)).map(|report| json_reply(&report))),
+            "/api/coms" => Some(loads_object(body).and_then(|request| crate::post(&request)).map(|report| json_reply(&report))),
             // An endpoint's report (endpoint.rs): its label, error, A/B leg and chain.
             "/api/coms/endpoint" => {
                 let report: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
@@ -193,18 +193,18 @@ fn idle_if_unfed(hop: wbs_plugin::path::Hop) -> wbs_plugin::path::Hop {
 /// the IFBs (coms/ifb/<n>/…), the turrets (coms/stn/<n>/…) and the input of each receiver (coms/rx/<slot>).
 ///
 /// Why: the registry (`wbs_plugin::params`) gives them to IS-07, IS-12, the API (Application Programming Interface) card and LOGIC.
-pub fn params() -> Vec<wbs_plugin::params::Param> {
-    use wbs_plugin::params::Param;
+pub fn params() -> Vec<wbs_plugin::params::Parameter> {
+    use wbs_plugin::params::Parameter;
     const MODULE: &str = "coms";
     const ROUTE: &str = "/api/coms";
     let mut parameters = vec![
-        Param::boolean(MODULE, "coms/talkback/op", "M451 · OPERATOR TALK").read(ROUTE, "/op_talk").write(ROUTE, r#"{"op_talk": $v}"#).on_air().momentary(),
-        Param::boolean(MODULE, "coms/talkback/prod", "M451 · PRODUCER TALK").read(ROUTE, "/prod_talk").write(ROUTE, r#"{"prod_talk": $v}"#).on_air().momentary(),
-        Param::boolean(MODULE, "coms/talkback/slate", "M451 · SLATE").read(ROUTE, "/slate").write(ROUTE, r#"{"slate": $v}"#).on_air(),
-        Param::number(MODULE, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(ROUTE, "/threshold_db").write(ROUTE, r#"{"threshold_db": $v}"#),
-        Param::number(MODULE, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(ROUTE, "/level_db").write(ROUTE, r#"{"level_db": $v}"#),
-        Param::action(MODULE, "coms/talkback/all/on", "M451 · ALL ON").write(ROUTE, r#"{"all": true}"#).on_air(),
-        Param::action(MODULE, "coms/talkback/all/off", "M451 · ALL OFF").write(ROUTE, r#"{"all": false}"#),
+        Parameter::boolean(MODULE, "coms/talkback/op", "M451 · OPERATOR TALK").read(ROUTE, "/op_talk").write(ROUTE, r#"{"op_talk": $v}"#).on_air().momentary(),
+        Parameter::boolean(MODULE, "coms/talkback/prod", "M451 · PRODUCER TALK").read(ROUTE, "/prod_talk").write(ROUTE, r#"{"prod_talk": $v}"#).on_air().momentary(),
+        Parameter::boolean(MODULE, "coms/talkback/slate", "M451 · SLATE").read(ROUTE, "/slate").write(ROUTE, r#"{"slate": $v}"#).on_air(),
+        Parameter::number(MODULE, "coms/talkback/threshold", "M451 · THRESHOLD", -40.0, 0.0, "dB", 0.5).read(ROUTE, "/threshold_db").write(ROUTE, r#"{"threshold_db": $v}"#),
+        Parameter::number(MODULE, "coms/talkback/level", "M451 · LEVEL", -20.0, 10.0, "dB", 0.5).read(ROUTE, "/level_db").write(ROUTE, r#"{"level_db": $v}"#),
+        Parameter::action(MODULE, "coms/talkback/all/on", "M451 · ALL ON").write(ROUTE, r#"{"all": true}"#).on_air(),
+        Parameter::action(MODULE, "coms/talkback/all/off", "M451 · ALL OFF").write(ROUTE, r#"{"all": false}"#),
     ];
     for source in crate::SOURCES {
         for destination in crate::DESTINATIONS {
@@ -213,32 +213,32 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
             }
             let (path, label, pointer) = (format!("coms/xp/{}/{}", source.to_lowercase(), destination.to_lowercase()), format!("MATRIX {source} → {destination}"), format!("/xp/{source}>{destination}"));
             let air = destination.starts_with("AUX") || destination.starts_with("IFB") || destination.starts_with("ZONE");
-            let on = Param::boolean(MODULE, format!("{path}/on"), format!("{label} · ON")).read(ROUTE, format!("{pointer}/on")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "on": $v}}}}"#));
+            let on = Parameter::boolean(MODULE, format!("{path}/on"), format!("{label} · ON")).read(ROUTE, format!("{pointer}/on")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "on": $v}}}}"#));
             parameters.push(if air { on.on_air() } else { on });
-            parameters.push(Param::number(MODULE, format!("{path}/level"), format!("{label} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("{pointer}/db")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "db": $v}}}}"#)));
+            parameters.push(Parameter::number(MODULE, format!("{path}/level"), format!("{label} · LEVEL"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("{pointer}/db")).write(ROUTE, format!(r#"{{"xp": {{"src": "{source}", "dst": "{destination}", "db": $v}}}}"#)));
         }
     }
     let inputs: Vec<&str> = std::iter::once("").chain(crate::IFB_BUSES).chain(crate::SOURCES).collect();
     for number in 1..=8 {
         let (index, path, label) = (number - 1, format!("coms/ifb/{number}"), format!("IFB {number}"));
-        parameters.push(Param::number(MODULE, format!("{path}/depth"), format!("{label} · DEPTH"), -40.0, 0.0, "dB", 0.5).read(ROUTE, format!("/ifb/{index}/depth_db")).write(ROUTE, format!(r#"{{"ifb": {{"n": {number}, "depth_db": $v}}}}"#)).on_air());
+        parameters.push(Parameter::number(MODULE, format!("{path}/depth"), format!("{label} · DEPTH"), -40.0, 0.0, "dB", 0.5).read(ROUTE, format!("/ifb/{index}/depth_db")).write(ROUTE, format!(r#"{{"ifb": {{"n": {number}, "depth_db": $v}}}}"#)).on_air());
         for slot in 1..=5 {
-            parameters.push(Param::options(MODULE, format!("{path}/order/{slot}"), format!("{label} · ORDER {slot}"), &inputs).read(ROUTE, format!("/ifb/{index}/order/{}", slot - 1))
+            parameters.push(Parameter::options(MODULE, format!("{path}/order/{slot}"), format!("{label} · ORDER {slot}"), &inputs).read(ROUTE, format!("/ifb/{index}/order/{}", slot - 1))
                 .write(ROUTE, format!(r#"{{"ifb": {{"n": {number}, "slot": {slot}, "input": $v}}}}"#)).on_air());
         }
         let (path, label) = (format!("coms/stn/{number}"), format!("M7886 STN {number}"));
         let turret_body = |key: &str| format!(r#"{{"stn": {{"n": {number}, "{key}": $v}}}}"#);
-        parameters.push(Param::boolean(MODULE, format!("{path}/mic"), format!("{label} · MIC ON")).read(ROUTE, format!("/stn/{index}/mic")).write(ROUTE, turret_body("mic")).on_air());
-        parameters.push(Param::boolean(MODULE, format!("{path}/talkback"), format!("{label} · TALKBACK")).read(ROUTE, format!("/stn/{index}/talkback")).write(ROUTE, turret_body("talkback")).on_air().momentary());
-        parameters.push(Param::boolean(MODULE, format!("{path}/flick"), format!("{label} · FLICK (the M755 lamp blinks)")).read(ROUTE, format!("/stn/{index}/flick")).write(ROUTE, turret_body("flick")));
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/mic"), format!("{label} · MIC ON")).read(ROUTE, format!("/stn/{index}/mic")).write(ROUTE, turret_body("mic")).on_air());
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/talkback"), format!("{label} · TALKBACK")).read(ROUTE, format!("/stn/{index}/talkback")).write(ROUTE, turret_body("talkback")).on_air().momentary());
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/flick"), format!("{label} · FLICK (the M755 lamp blinks)")).read(ROUTE, format!("/stn/{index}/flick")).write(ROUTE, turret_body("flick")));
         for (key, name, what) in [("spk_db", "speaker", "SPEAKER"), ("hs_l_db", "headset_l", "HEADSET L"), ("hs_r_db", "headset_r", "HEADSET R")] {
-            parameters.push(Param::number(MODULE, format!("{path}/{name}"), format!("{label} · {what}"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/{key}")).write(ROUTE, turret_body(key)));
+            parameters.push(Parameter::number(MODULE, format!("{path}/{name}"), format!("{label} · {what}"), -60.0, 10.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/{key}")).write(ROUTE, turret_body(key)));
         }
         // The speaker dim while the microphone is open (COMS#3).
-        parameters.push(Param::number(MODULE, format!("{path}/dim"), format!("{label} · SPEAKER DIM"), -60.0, 0.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/dim_db")).write(ROUTE, turret_body("dim_db")));
+        parameters.push(Parameter::number(MODULE, format!("{path}/dim"), format!("{label} · SPEAKER DIM"), -60.0, 0.0, "dB", 0.5).read(ROUTE, format!("/stn/{index}/dim_db")).write(ROUTE, turret_body("dim_db")));
     }
     for slot in crate::RECEIVER_SLOTS {
-        parameters.push(Param::text(MODULE, format!("coms/rx/{slot}"), format!("COMS INPUT {}", slot.to_uppercase())).read(ROUTE, format!("/rx/{slot}/flow")).write(ROUTE, format!(r#"{{"rx": {{"{slot}": $v}}}}"#)).on_air());
+        parameters.push(Parameter::text(MODULE, format!("coms/rx/{slot}"), format!("COMS INPUT {}", slot.to_uppercase())).read(ROUTE, format!("/rx/{slot}/flow")).write(ROUTE, format!(r#"{{"rx": {{"{slot}": $v}}}}"#)).on_air());
     }
     parameters
 }
