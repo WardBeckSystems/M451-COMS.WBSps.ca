@@ -14,8 +14,9 @@
 //! Why a separate file: the switch is one job. engine.rs calls `Select::pick` for each endpoint, and the tests drive
 //! the state machine with made-up ages.
 
-use crate::inputs::ReceiverInput;
+use crate::inputs::{InputShare, ReceiverInput};
 use crate::RATE;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// A leg is dead when its write head has not moved for longer than this (milliseconds).
@@ -123,7 +124,7 @@ impl Age {
     /// Gives the age of the write head of `receiver` now (milliseconds). A sound card input is always fresh; a closed receiver is
     /// infinitely old. Why: `Switch::step` takes it.
     pub(crate) fn of(&mut self, receiver: &ReceiverInput, now: Instant) -> f64 {
-        if receiver.sound_card.is_some() {
+        if receiver.has_card() {
             return 0.0;
         }
         let head = receiver.reader.as_ref().and_then(|reader| reader.head());
@@ -149,13 +150,15 @@ pub(crate) struct Select {
     backup_age: Age,
     pub(crate) switch: Switch,
     share_of_backup: f64,
+    /// The block of the backup leg, kept from block to block.
+    block: [Vec<f64>; 2],
 }
 
 impl Select {
     /// Makes the select of a receiver slot, on A, with its backup leg wbs-webrtc-<slot> (stn1 → wbs-webrtc-stn1),
-    /// not yet open. Why: the WebRTC module writes each peer under this name; the engine opens it when it exists.
-    pub(crate) fn new(slot: &str) -> Select {
-        Select { backup: ReceiverInput { name: format!("{slot} backup"), source: format!("wbs-webrtc-{slot}"), ..ReceiverInput::default() }, ..Select::default() }
+    /// not yet open. Why: the WebRTC module writes each peer under this name; the opener thread opens it when it exists.
+    pub(crate) fn new(slot: &str, share: Arc<InputShare>) -> Select {
+        Select { backup: ReceiverInput::new(&format!("{slot} backup"), &format!("wbs-webrtc-{slot}"), share), ..Select::default() }
     }
 
     /// Takes the block of the backup leg (always, so that it stays at its head) and mixes the leg that is heard into
@@ -170,9 +173,9 @@ impl Select {
             return None;
         }
         let backup_age = self.backup_age.of(&self.backup, now);
-        let [backup, _] = self.backup.take(block.len(), false);
+        self.backup.take_into(block.len(), false, &mut self.block);
         let leg = self.switch.step(primary_age, backup_age, block_milliseconds);
-        crossfade(&mut self.share_of_backup, leg, block, &backup);
+        crossfade(&mut self.share_of_backup, leg, block, &self.block[0]);
         Some(leg)
     }
 }

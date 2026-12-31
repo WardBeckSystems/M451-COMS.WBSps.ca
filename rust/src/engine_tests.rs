@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 use wbs_plugin::reply::{json_reply, RouteResult};
 use wbs_plugin::Plugin;
+use wbs_rackio::{HeldReader, Reader};
 
 /// Runs `body` in a new process of this test program that runs the test `name` only. The process wants the Tap for two
 /// seconds after each want.
@@ -66,10 +67,20 @@ fn is_level(block: &[f32], level: f64) -> bool {
     block.iter().all(|sample| (f64::from(*sample) - level).abs() < 1e-6)
 }
 
+/// Takes what changed, with the work of the opener thread done between two passes. Each look is two seconds after the last,
+/// so that a missing flow is tried again.
+fn settle(mixer: &mut Mixer, clerk: &mut MatrixClerk) {
+    static LOOKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    mixer.pass();
+    let later = 2 * LOOKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    mixer.opener.desk().look(Instant::now() + Duration::from_secs(later), clerk);
+    mixer.pass(); // a changed receiver starts here, at the head of its flow
+}
+
 /// Takes what changed, then mixes one block of the largest size from sources that write `levels`, and gives what comes
 /// out on `output`.
-fn mix_one_block(mixer: &mut Mixer, levels: &[(&Arc<MxlFlow>, f64)], output: &Arc<MxlFlow>) -> Vec<f32> {
-    mixer.pass(); // a changed receiver is opened here, at the head of its flow
+fn mix_one_block((mixer, clerk): (&mut Mixer, &mut MatrixClerk), levels: &[(&Arc<MxlFlow>, f64)], output: &Arc<MxlFlow>) -> Vec<f32> {
+    settle(mixer, clerk);
     for (flow, level) in levels {
         write_level(flow, *level, MAXIMUM_BLOCK);
     }
@@ -84,46 +95,47 @@ fn mix_one_block(mixer: &mut Mixer, levels: &[(&Arc<MxlFlow>, f64)], output: &Ar
 fn the_talk_follows_its_receivers_and_its_keys() {
     in_its_own_process("the_talk_follows_its_receivers_and_its_keys", || {
         let (first, second, producer) = (source("coms-test-operator-1"), source("coms-test-operator-2"), source("coms-test-producer"));
-        let mut mixer = Mixer::new();
+        let shares = input_shares();
+        let (mut mixer, mut clerk) = (Mixer::new(Instant::now, Opener::new(OPENER_PLACES), &shares), MatrixClerk::new(&shares));
         let bus = mixer.outputs.destinations[destination_index("TB1")].clone().expect("talk bus 1 has a flow");
         listen(&bus);
         // all levels stay under the threshold: the compressor is at rest and the talk is the sum of its microphones
         post(json!({"rx": {"op": "coms-test-operator-1", "prod": "coms-test-producer"}, "op_talk": true, "level_db": 0, "threshold_db": 0,
             "xp": {"src": "TALK", "dst": "TB1", "on": true, "db": 0}}));
         let levels = [(&first, 0.05), (&second, 0.02), (&producer, 0.04)];
-        assert!(is_level(&mix_one_block(&mut mixer, &levels, &bus), 0.05), "the operator alone");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &levels, &bus), 0.05), "the operator alone");
 
         let reply = post(json!({"rx": {"op": "coms-test-operator-2"}}));
         assert_eq!(reply["rx"]["op"]["flow"], "coms-test-operator-2");
-        assert!(is_level(&mix_one_block(&mut mixer, &levels, &bus), 0.02), "the changed receiver, and nothing of the first");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &levels, &bus), 0.02), "the changed receiver, and nothing of the first");
 
         post(json!({"prod_talk": true}));
-        assert!(is_level(&mix_one_block(&mut mixer, &levels, &bus), 0.06), "the operator and the producer");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &levels, &bus), 0.06), "the operator and the producer");
         post(json!({"op_talk": false}));
-        assert!(is_level(&mix_one_block(&mut mixer, &levels, &bus), 0.04), "the producer alone");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &levels, &bus), 0.04), "the producer alone");
 
         // a source that is not there yet: named as the error, silent, and taken once it exists
         post(json!({"rx": {"prod": "coms-test-late"}}));
-        assert!(is_level(&mix_one_block(&mut mixer, &levels, &bus), 0.0), "nothing of the receiver before");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &levels, &bus), 0.0), "nothing of the receiver before");
         assert!(crate::status()["error"].as_str().is_some_and(|error| error.contains("prod: coms-test-late not found")));
         let late = source("coms-test-late");
         mixer.tries.now();
-        assert!(is_level(&mix_one_block(&mut mixer, &[(&late, 0.03)], &bus), 0.03), "the late source");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &[(&late, 0.03)], &bus), 0.03), "the late source");
         assert_eq!(crate::status()["error"], "");
 
         // the Tap slept: what the source wrote meanwhile is not played
         write_level(&late, 0.5, RATE as usize);
         mixer.resume();
-        assert!(is_level(&mix_one_block(&mut mixer, &[(&late, 0.03)], &bus), 0.03), "no old audio after a wake");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &[(&late, 0.03)], &bus), 0.03), "no old audio after a wake");
 
         post(json!({"rx": {"prod": ""}, "prod_talk": false, "slate": true}));
-        let slate = mix_one_block(&mut mixer, &[(&late, 0.5)], &bus);
+        let slate = mix_one_block((&mut mixer, &mut clerk), &[(&late, 0.5)], &bus);
         let half_period = (f64::from(RATE) / SLATE_HERTZ / 2.0) as usize;
         let loudest = slate.iter().fold(0.0f32, |loudest, sample| loudest.max(sample.abs()));
         assert!((f64::from(loudest) - linear_gain(SLATE_DBFS)).abs() < 1e-5, "the level of the slate: {loudest}");
         assert!(slate.iter().zip(&slate[half_period..]).all(|(now, later)| (now + later).abs() < 1e-5), "25 hertz");
         post(json!({"slate": false}));
-        assert!(is_level(&mix_one_block(&mut mixer, &[], &bus), 0.0), "each key is off");
+        assert!(is_level(&mix_one_block((&mut mixer, &mut clerk), &[], &bus), 0.0), "each key is off");
     });
 }
 
@@ -137,9 +149,9 @@ fn an_endpoint_hears_its_backup_leg_while_the_primary_is_stopped() {
     }
     const BLOCK: usize = 240;
     let (primary_flow, backup_flow) = (make_source("coms-test-leg-a"), make_source("coms-test-leg-b"));
-    let input = |flow: &Arc<MxlFlow>| ReceiverInput { source: flow.flow_id.clone(), reader: Some(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
+    let input = |flow: &Arc<MxlFlow>| ReceiverInput { source: flow.flow_id.clone(), reader: HeldReader::new(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
     let mut primary = input(&primary_flow);
-    let mut select = Select::new("line1");
+    let mut select = Select::new("line1", Arc::default());
     let mut now = Instant::now();
     let mut block = [Vec::new(), Vec::new()];
     // Runs one block of 5 milliseconds. Gives the leg and the last sample of what is heard.
@@ -197,15 +209,20 @@ impl Plugin for StandInRacks {
     }
 }
 
-/// Writes `levels` every five milliseconds until `done` tells true, at most 90 seconds.
+/// Writes `levels` about every five milliseconds until `done` tells true, at most 90 seconds. Each time it writes as many samples
+/// as the time that went by. Why: a writer that is a little slower than its reader leaves gaps, and `done` had to meet a moment
+/// without one.
 fn write_until(what: &str, levels: &[(&Arc<MxlFlow>, f64)], done: impl Fn() -> bool) {
     let start = Instant::now();
+    let mut written = 0;
     while !done() {
         assert!(start.elapsed() < Duration::from_secs(90), "waited for {what}: {}", crate::status());
         wbs_rackio::demand::want();
+        let due = (start.elapsed().as_secs_f64() * f64::from(RATE)) as usize - written;
         for (flow, level) in levels {
-            write_level(flow, *level, 240);
+            write_level(flow, *level, due);
         }
+        written += due;
         std::thread::sleep(Duration::from_millis(5));
     }
 }

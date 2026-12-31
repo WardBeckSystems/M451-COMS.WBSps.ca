@@ -8,12 +8,11 @@
 //! Why a separate file: the chains are one job: their names, their wiring over /api/racks, and the read of their
 //! output. lib.rs re-exports the names; engine.rs reads the output.
 
+use crate::inputs::InputShare;
 use crate::{flow_id, LINES};
 use serde_json::{json, Value};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wbs_mxl::engine;
-use wbs_rackio::Reader;
+use wbs_rackio::HeldReader;
 
 /// The modules of a turret's microphone chain, in the order of the signal: gate, equaliser, compressor.
 ///
@@ -41,8 +40,10 @@ pub fn chain_source(turret_number: usize, place: usize) -> String {
 /// Why: the engine uses the processed microphone while the chain runs, and the dry microphone when it stops.
 pub(crate) struct ChainReturn {
     pub(crate) source: String,
-    pub(crate) reader: Option<Reader>,
+    pub(crate) reader: Option<HeldReader>,
     pub(crate) cursor: usize,
+    /// The read buffers, kept from block to block.
+    read_buffers: Vec<Vec<f32>>,
     /// The head that was last seen, and when it last moved.
     head: Option<usize>,
     moved: Instant,
@@ -51,61 +52,57 @@ pub(crate) struct ChainReturn {
 }
 
 impl ChainReturn {
-    /// Makes a reader of a chain output that is not open yet. Why: the engine opens it when the flow exists.
-    pub(crate) fn new(source: String) -> ChainReturn {
-        ChainReturn { source, reader: None, cursor: 0, head: None, moved: Instant::now(), holding: false }
+    /// Makes a reader of a chain output that is not open yet. Why: the opener thread opens it when the flow exists.
+    pub(crate) fn new(source: String, now: Instant) -> ChainReturn {
+        ChainReturn { source, reader: None, cursor: 0, read_buffers: Vec::new(), head: None, moved: now, holding: false }
     }
-    /// Tells if the MXL (Media eXchange Layer) engine made this flow again (a rack module's output was built again). Our reader then has the
-    /// old flow, and the caller lets it go without a read.
-    ///
-    /// Why: a read of a closed flow makes its files again at the old size under the new writer.
-    fn replaced(&self) -> bool {
-        match &self.reader {
-            Some(Reader::Own(flow)) => engine().flow(&self.source).is_none_or(|current| !Arc::ptr_eq(&current, flow)),
-            _ => false,
+    /// Takes the reader that was opened, from its head, with the buffers in `share`. Gives the one before.
+    pub(crate) fn take_reader(&mut self, opened: HeldReader, share: &InputShare) -> Option<HeldReader> {
+        share.swap_buffers(&mut self.read_buffers);
+        let before = self.reader.replace(opened);
+        self.restart();
+        before
+    }
+    /// Starts reading from the writer's head now. Why: what came before is old audio.
+    pub(crate) fn restart(&mut self) {
+        if let Some(head) = self.reader.as_ref().and_then(HeldReader::head) {
+            self.cursor = head;
         }
     }
     /// Tells if the output is open and moved in the last 300 milliseconds. Why: the engine does not wait for a module that
     /// stopped; the microphone goes dry.
-    pub(crate) fn alive(&mut self) -> bool {
-        if self.replaced() {
-            self.reader = None;
-        }
+    pub(crate) fn alive(&mut self, now: Instant) -> bool {
         let Some(reader) = &self.reader else { return false };
         let head = reader.head();
         if head != self.head {
             self.head = head;
-            self.moved = Instant::now();
+            self.moved = now;
         }
-        head.is_some() && self.moved.elapsed() < Duration::from_millis(300)
+        head.is_some() && now.saturating_duration_since(self.moved) < Duration::from_millis(300)
     }
-    /// Gives at most `sample_count` samples (mono: its first channel), then silence. Gives None when it has none. Why: the engine
-    /// takes one block of the processed microphone.
-    pub(crate) fn take(&mut self, sample_count: usize) -> Option<Vec<f64>> {
-        if self.replaced() {
-            self.reader = None;
-        }
-        let reader = self.reader.as_ref()?;
-        let Some(head) = reader.head() else {
-            self.reader = None;
-            return None;
-        };
-        let ring_length = reader.ring_length().max(1);
+    /// Takes at most `sample_count` samples (mono: its first channel), then silence, into `block`. Gives false when it has none
+    /// (`block` is then as it was). Why: the endpoint takes one block of the processed microphone.
+    pub(crate) fn take_into(&mut self, sample_count: usize, block: &mut Vec<f64>) -> bool {
+        let Some(reader) = &self.reader else { return false };
+        let Some(head) = reader.head() else { return false }; // the endpoint gives the reader back
+        let ring_length = reader.reader().ring_length().max(1);
         // The same waiting and landing rules as the receivers (inputs.rs `wait`, `land`, Ward-Beck-Audio-Tap#35, #62).
         let written_ahead = (head + ring_length - self.cursor) % ring_length;
         if crate::inputs::wait(written_ahead, sample_count, ring_length, &mut self.holding).is_some() {
-            return None;
+            return false;
         }
         self.cursor = crate::inputs::land(self.cursor, written_ahead, sample_count, ring_length).0;
         let written_ahead = ((head + ring_length - self.cursor) % ring_length).min(sample_count);
         if written_ahead == 0 {
-            return None;
+            return false;
         }
-        let channels = reader.read(self.cursor, written_ahead);
+        crate::inputs::read_held(reader, self.cursor, written_ahead, &mut self.read_buffers);
         self.cursor = (self.cursor + written_ahead) % ring_length;
-        let mut out: Vec<f64> = channels.first()?.iter().map(|sample| *sample as f64).collect();
-        out.resize(sample_count, 0.0);
-        Some(out)
+        let Some(first) = self.read_buffers.first() else { return false };
+        block.clear();
+        block.extend(first.iter().map(|sample| f64::from(*sample)));
+        block.resize(sample_count, 0.0);
+        true
     }
 }
 
