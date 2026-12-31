@@ -6,92 +6,96 @@
    "unit": "api",
    "status": "skipped",
    "why": "--no-api",
-   "date": "2026-12-28T10:00:31Z",
-   "fingerprint": "c5136b7d4966b24d9d6fb428f18313e7c7b13b11c6e4af01ed80e323c67d7bd8",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "260ff34fc78056390ff1641c4e026bff954e03c3",
+   "date": "2026-12-31T01:58:49Z",
+   "fingerprint": "baf68479a7f6cc769ff6c1d29cddd320829d2a83dca1cf4e9b53980afb74a97a",
+   "shellCommit": "d7855b03d3ea590b244603b2b699bb0d1f0e24db",
+   "moduleCommit": "5950d8317857aaeb6fc7bb1a02f8653135cc68cc",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "e9d38fe86995"
+   "dependencies": "d8185afdd845"
   },
   "checks": {
    "format": 1,
    "unit": "checks",
    "status": "pass",
    "why": "1 ran",
-   "date": "2026-12-28T10:00:31Z",
-   "fingerprint": "c5136b7d4966b24d9d6fb428f18313e7c7b13b11c6e4af01ed80e323c67d7bd8",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "260ff34fc78056390ff1641c4e026bff954e03c3",
+   "date": "2026-12-31T01:58:49Z",
+   "fingerprint": "baf68479a7f6cc769ff6c1d29cddd320829d2a83dca1cf4e9b53980afb74a97a",
+   "shellCommit": "d7855b03d3ea590b244603b2b699bb0d1f0e24db",
+   "moduleCommit": "5950d8317857aaeb6fc7bb1a02f8653135cc68cc",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "e9d38fe86995"
+   "dependencies": "d8185afdd845"
   },
   "golden": {
    "format": 1,
    "unit": "golden",
    "status": "pass",
    "why": "2 view(s) as stored",
-   "date": "2026-12-28T10:00:31Z",
-   "fingerprint": "c5136b7d4966b24d9d6fb428f18313e7c7b13b11c6e4af01ed80e323c67d7bd8",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "260ff34fc78056390ff1641c4e026bff954e03c3",
+   "date": "2026-12-31T01:59:37Z",
+   "fingerprint": "baf68479a7f6cc769ff6c1d29cddd320829d2a83dca1cf4e9b53980afb74a97a",
+   "shellCommit": "d7855b03d3ea590b244603b2b699bb0d1f0e24db",
+   "moduleCommit": "5950d8317857aaeb6fc7bb1a02f8653135cc68cc",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "e9d38fe86995"
+   "dependencies": "d8185afdd845"
   },
   "links": {
    "format": 1,
    "unit": "links",
    "status": "pass",
-   "why": "5 pages, 61 links, external skipped",
-   "date": "2026-12-28T10:00:31Z",
-   "fingerprint": "c5136b7d4966b24d9d6fb428f18313e7c7b13b11c6e4af01ed80e323c67d7bd8",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "260ff34fc78056390ff1641c4e026bff954e03c3",
+   "why": "6 pages (built-in check: relative paths; no anchors, no outside hosts)",
+   "date": "2026-12-31T01:58:49Z",
+   "fingerprint": "baf68479a7f6cc769ff6c1d29cddd320829d2a83dca1cf4e9b53980afb74a97a",
+   "shellCommit": "d7855b03d3ea590b244603b2b699bb0d1f0e24db",
+   "moduleCommit": "5950d8317857aaeb6fc7bb1a02f8653135cc68cc",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "e9d38fe86995"
+   "dependencies": "d8185afdd845"
   },
   "rust": {
    "format": 1,
    "unit": "rust",
-   "status": "skipped",
-   "why": "--no-rust",
-   "date": "2026-12-28T10:00:31Z",
-   "fingerprint": "c5136b7d4966b24d9d6fb428f18313e7c7b13b11c6e4af01ed80e323c67d7bd8",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "260ff34fc78056390ff1641c4e026bff954e03c3",
+   "status": "pass",
+   "why": "cargo SUB MODULE - COMS.WBSps.ca/rust/Cargo.toml: 54 passed, 0 failed",
+   "date": "2026-12-31T01:58:49Z",
+   "fingerprint": "baf68479a7f6cc769ff6c1d29cddd320829d2a83dca1cf4e9b53980afb74a97a",
+   "shellCommit": "d7855b03d3ea590b244603b2b699bb0d1f0e24db",
+   "moduleCommit": "5950d8317857aaeb6fc7bb1a02f8653135cc68cc",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "e9d38fe86995"
+   "dependencies": "d8185afdd845"
   }
  },
  "sets": {
-  "e9d38fe86995": [
+  "d8185afdd845": [
+   "SUB MODULE - COMS.WBSps.ca/.github/complexity-baseline.json",
+   "SUB MODULE - COMS.WBSps.ca/.github/workflows/complexity.yml",
    "SUB MODULE - COMS.WBSps.ca/.github/workflows/links.yml",
    "SUB MODULE - COMS.WBSps.ca/.github/workflows/test.yml",
    "SUB MODULE - COMS.WBSps.ca/.gitmodules",
+   "SUB MODULE - COMS.WBSps.ca/BLOCKS.md",
    "SUB MODULE - COMS.WBSps.ca/LICENSE",
-   "SUB MODULE - COMS.WBSps.ca/Microcom-Simulator",
    "SUB MODULE - COMS.WBSps.ca/NOTICE",
    "SUB MODULE - COMS.WBSps.ca/README.md",
+   "SUB MODULE - COMS.WBSps.ca/SUB MODULE - Microcom-Simulator",
    "SUB MODULE - COMS.WBSps.ca/TEST.md",
+   "SUB MODULE - COMS.WBSps.ca/blocks.json",
    "SUB MODULE - COMS.WBSps.ca/docs/bucket.png",
    "SUB MODULE - COMS.WBSps.ca/docs/companion-control-card.md",
    "SUB MODULE - COMS.WBSps.ca/docs/front-m405f-test-meters.png",

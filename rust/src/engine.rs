@@ -711,4 +711,69 @@ mod pass_tests {
         }
         lock(state()).turrets[LINES - 1].microphone_on = true;
     }
+
+    /// Set in the child process that the worker test starts.
+    const WORKER_CHILD: &str = "WBS_COMS_WORKER_TEST_CHILD";
+
+    /// The worker sets the engine up (every output flow, every receiver) and carries announcer 1's receive to the
+    /// microphone flow. It runs in a process of its own: `worker` never returns, and it registers the same flow ids as the
+    /// other tests of this file. The MXL (Media eXchange Layer) rings of a test stand in a private folder.
+    #[test]
+    fn worker_opens_every_output_and_reads_the_endpoint_receivers() {
+        if std::env::var_os(WORKER_CHILD).is_some() {
+            return run_worker();
+        }
+        let status = std::process::Command::new(std::env::current_exe().expect("this test program"))
+            .args(["--exact", "engine::pass_tests::worker_opens_every_output_and_reads_the_endpoint_receivers", "--nocapture"])
+            .env(WORKER_CHILD, "1")
+            .output()
+            .expect("the child process runs");
+        let text = String::from_utf8_lossy(&status.stdout).into_owned() + &String::from_utf8_lossy(&status.stderr);
+        assert!(status.status.success() && text.contains("1 passed"), "{text}");
+    }
+
+    /// Waits at most 90 seconds (the worker tries only two missing endpoint flows a second) for `done`, doing `meanwhile` before each look.
+    fn wait_for(what: &str, mut meanwhile: impl FnMut(), done: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(90), "waited for {what}");
+            meanwhile();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The body of the worker test, in the child process.
+    fn run_worker() {
+        let home = engine();
+        // announcer 1's endpoint stands in the test: the worker must find it by the id that `Inputs::new` gives
+        let source = Arc::new(MxlFlow::new(&home.shm_base_dir(), &home.domain_id(), &receive_flow("stn1"), "test endpoint", RATE, 1, 480_000, 256, "rack"));
+        source.set_clock_locked(false);
+        source.birth();
+        wbs_mxl::register_flow(source.clone());
+        lock(state()).turrets[0].microphone_on = true;
+        std::thread::spawn(worker);
+
+        let mut wanted: Vec<(String, usize)> = DESTINATIONS.iter().filter(|destination| own_flow(destination)).map(|destination| (flow_id(destination), 1)).collect();
+        wanted.extend((1..=IFBS).map(|number| (flow_id(&format!("ifb{number}")), 2)));
+        wanted.extend((1..=LINES).map(|number| (flow_id(&format!("stn{number}")), 3)));
+        wanted.extend((1..=LINES).map(|number| (flow_id(&format!("mic{number}")), 1)));
+        // the last one that `open_outputs` makes
+        let last = flow_id(&format!("mic{LINES}"));
+        wait_for("the output flows", || {}, || engine().flow(&last).is_some());
+        for (id, channel_count) in &wanted {
+            let flow = engine().flow(id).unwrap_or_else(|| panic!("no output flow {id}"));
+            flow.set_clock_locked(false);
+            flow.birth();
+            wait_for(id, || {}, || Reader::open(id).and_then(|reader| reader.head()).is_some_and(|head| head > 0));
+            assert_eq!(Reader::open(id).expect("registered").read(0, 1).len(), *channel_count, "{id}");
+        }
+
+        let tone = vec![0.5f64; 240];
+        let heard = || {
+            let reader = Reader::open(&flow_id("mic1")).expect("registered");
+            let head = reader.head().unwrap_or(0);
+            head >= 64 && reader.read((head - 64) % reader.len(), 64)[0].iter().all(|sample| *sample == 0.5)
+        };
+        wait_for("announcer 1 on the microphone flow", || wbs_mxl::write_planar(&source, std::slice::from_ref(&tone)), heard);
+    }
 }
