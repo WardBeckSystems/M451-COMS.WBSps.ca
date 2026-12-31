@@ -146,8 +146,9 @@ pub(crate) fn wake_split() {
 /// Gives the endpoint `slot`'s part of the state (GET /api/coms/endpoint?slot=): its receiver.
 /// Why: a worker process reads it each 1 s.
 pub(crate) fn status(slot: &str) -> Value {
-    let coms = lock(state());
-    json!({"slot": slot, "rx": coms.receivers.get(slot).cloned().unwrap_or_default()})
+    // The audio thread waits for this lock: it is held for the copy only.
+    let receiver = lock(state()).receivers.get(slot).cloned().unwrap_or_default();
+    json!({"slot": slot, "rx": receiver})
 }
 
 /// Takes a report of the endpoint (POST /api/coms/endpoint {slot, label?, error?, ab?, chain_live?}) into the state.
