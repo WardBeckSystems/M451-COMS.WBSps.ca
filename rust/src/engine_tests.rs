@@ -4,34 +4,23 @@
 //!
 //! Why a process of its own for a test (`in_its_own_process`): the state of COMS, the registered flows and the demand
 //! gate are one for the process, and the other tests of this crate use them too. The MXL (Media eXchange Layer) rings
-//! of a test stand in a private folder. No test opens a sound card.
+//! of a test stand in a folder of its own (own_process.rs). No test opens a sound card.
 
 use super::*;
 use crate::chain::{chain_module, chain_source, rack_out, CHAIN};
+use crate::own_process::alone;
 use crate::failover::{Leg, Select, HOLD_MILLISECONDS};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use wbs_plugin::reply::{json_reply, RouteResult};
 use wbs_plugin::Plugin;
 
-/// Set in the process that `in_its_own_process` starts.
-const CHILD: &str = "WBS_COMS_ENGINE_TEST_CHILD";
-
 /// Runs `body` in a new process of this test program that runs the test `name` only. The process wants the Tap for two
 /// seconds after each want.
 fn in_its_own_process(name: &str, body: fn()) {
-    if std::env::var_os(CHILD).is_some() {
-        return body();
+    if !alone(module_path!(), name, &[("WBS_IDLE_SECS", "2")]) {
+        body();
     }
-    let output = std::process::Command::new(std::env::current_exe().expect("this test program"))
-        .args(["--exact", &format!("engine::engine_tests::{name}"), "--nocapture"])
-        .env(CHILD, "1")
-        .env("WBS_IDLE_SECS", "2")
-        .env_remove("WBS_SHM_BASE") // each process then has a private folder for its rings
-        .output()
-        .expect("the child process runs");
-    let text = String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success() && text.contains("1 passed"), "{text}");
 }
 
 /// Makes a flow that the test writes, not registered yet.
@@ -143,6 +132,9 @@ fn the_talk_follows_its_receivers_and_its_keys() {
 /// silence when both stop.
 #[test]
 fn an_endpoint_hears_its_backup_leg_while_the_primary_is_stopped() {
+    if alone(module_path!(), "an_endpoint_hears_its_backup_leg_while_the_primary_is_stopped", &[]) {
+        return;
+    }
     const BLOCK: usize = 240;
     let (primary_flow, backup_flow) = (make_source("coms-test-leg-a"), make_source("coms-test-leg-b"));
     let input = |flow: &Arc<MxlFlow>| ReceiverInput { source: flow.flow_id.clone(), reader: Some(Reader::Own(flow.clone())), cursor: flow.write_head(), ..ReceiverInput::default() };
