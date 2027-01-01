@@ -75,7 +75,7 @@ export const DESTINATION_GROUPS: [string, string[]][] = [['TB', DESTINATIONS.fil
   ['PTY', ['PARTY']], ['IFB', DESTINATIONS.filter((endpoint) => endpoint.startsWith('IFB'))], ['AUX', DESTINATIONS.filter((endpoint) => endpoint.startsWith('AUX'))],
   ['ZONE', DESTINATIONS.filter((endpoint) => endpoint.startsWith('ZONE'))]];
 /** The first column of each group. Why: it has a rule on its left. */
-export const GROUP_START = new Set(DESTINATION_GROUPS.map(([, ds]) => ds[0]!));
+export const GROUP_START = new Set(DESTINATION_GROUPS.map(([, destinations]) => destinations[0]!));
 /**
  * Gives a level as text: −∞ at −60 decibels and below, else a sign and the value. Why: the send levels on the matrix and
  * the knobs.
