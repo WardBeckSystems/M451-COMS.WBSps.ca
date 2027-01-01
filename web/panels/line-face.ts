@@ -6,7 +6,7 @@
  */
 
 import { type Kind, coms, LINES, type ReceiverSlot, type Coms } from '../coms';
-import { MODULE_WIDTH, onPanel, intercomKeys, setFaceWidth } from './panel-parts';
+import { MODULE_WIDTH, onPanel, intercomKeys, setFaceWidth, allLit, partlyTitles, type KeyStates } from './panel-parts';
 import { WIDE_WIDTH, widePanel, widePanelExtra, WIDE } from './wide-panel';
 import { others } from './receivers';
 import { keyTargets } from '../keys';
@@ -23,20 +23,23 @@ import type { Frame } from '../view/frame';
 export function lineFace(frame: Frame, state: Coms, lineNumber: number, wide: boolean): string {
   const kind: Kind = wide ? 'PNL' : 'LINE', endpoint = `${kind}${lineNumber}`;
   setFaceWidth(wide ? WIDE_WIDTH : MODULE_WIDTH);
-  const keyStates: Record<string, number | boolean> = {
+  const counts: Record<string, [number, number]> = {};
+  const keyStates: KeyStates = {
     talk: coms.crosspoint('TALK', endpoint).on, cue: coms.crosspoint('PROGRAM', endpoint).on, party: coms.crosspoint(endpoint, 'PARTY').on,
     talk_db: coms.crosspoint('TALK', endpoint).db, cue_db: coms.crosspoint('PROGRAM', endpoint).db,
     ...Object.fromEntries(LINES.filter((other) => other !== lineNumber).flatMap((other) => [[`to_${kind}${other}`, coms.crosspoint(endpoint, `${kind}${other}`).on], [`from_${kind}${other}`, coms.crosspoint(`${kind}${other}`, endpoint).on]])),
-    talk_all: others(kind, lineNumber).every((other) => coms.crosspoint(endpoint, other).on), listen_all: others(kind, lineNumber).every((other) => coms.crosspoint(other, endpoint).on),
+    // TALK and LISTEN to every one: partly on while only some of the crosspoints are on (XTM (Ward-Beck XTM console) #409)
+    talk_all: allLit(others(kind, lineNumber).map((other) => coms.crosspoint(endpoint, other).on), counts, 'talk_all'),
+    listen_all: allLit(others(kind, lineNumber).map((other) => coms.crosspoint(other, endpoint).on), counts, 'listen_all'),
     // the keys assigned to other targets (web/keys.ts): their lamps
     ...Object.fromEntries(keyTargets(endpoint).filter((target) => target !== 'ALL').flatMap((target) => [[`to_${target}`, coms.crosspoint(endpoint, target).on], [`from_${target}`, coms.crosspoint(target, endpoint).on]])),
   };
   // the M7880 has no RECEIVERS drawer: the inputs are picked at the CUE screen and the `RX` lamp
   const out = frame.slot(wide ? '' : frame.pick(`line${lineNumber}` as ReceiverSlot, `LINE ${lineNumber} RX`) + `<div class="ir-tx" title="transmits ${escapeMarkup(state.flows[endpoint] ?? '')}">${escapeMarkup(state.flows[endpoint] ?? '')}</div>`,
     `M494.${lineNumber}`, wide ? 'M7880' : 'M7887', wide ? `Panel ${lineNumber}` : `Coms Line ${lineNumber}`,
-    onPanel(intercomKeys(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${lineNumber}` }, (wide ? widePanel(lineNumber) : lineModulePanel(lineNumber)), {
+    onPanel(intercomKeys(partlyTitles(panelHtml({ id: `${wide ? 'M7880' : 'M494'}.${lineNumber}` }, (wide ? widePanel(lineNumber) : lineModulePanel(lineNumber)), {
       ...keyStates, ...(wide ? {} : pageLamps(lineNumber, keyStates)),
-    }), (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), wide ? widePanelExtra(lineNumber) : lineModuleExtra(lineNumber)), wide ? WIDE : 1);
+    }), counts), (key) => key.startsWith('from_') || key === 'talk' || key === 'listen_all'), wide ? widePanelExtra(lineNumber) : lineModuleExtra(lineNumber)), wide ? WIDE : 1);
   setFaceWidth(MODULE_WIDTH);
   return wide ? out.replace('class="wbs-mod ir-mod coms-mod"', 'class="wbs-mod ir-mod coms-mod coms-wide"') : out;
 }

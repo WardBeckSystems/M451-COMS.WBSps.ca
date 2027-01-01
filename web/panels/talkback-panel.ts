@@ -6,7 +6,7 @@
  * Acronyms: NDI (Network Device Interface).
  */
 
-import { knob, keyRow, rowScreen, screen, onPanel, intercomKeys } from './panel-parts';
+import { knob, keyRow, rowScreen, screen, onPanel, intercomKeys, allLit, partlyTitles } from './panel-parts';
 import { type PanelKnob, type Panel, type PanelItem, panelHtml } from '../../../src/modules/insert-rack';
 import { BUSES } from '../names';
 import { coms, type Coms } from '../coms';
@@ -53,9 +53,11 @@ const M451_EXTRA = talkbackScreen(rowScreen('OPERATOR', M451_HEIGHT.operator)) +
   + talkbackScreen(rowScreen('PARTY', M451_AT.PARTY[1])) + talkbackScreen(rowScreen('ALL', M451_AT.ALL[1]));
 /** Gives the face of the M451 with its keys lit from the state. Why: it stands alone, or beside the super panel's keys. */
 export function talkbackFace(state: Coms): string {
-  return onPanel(intercomKeys(panelHtml({ id: 'M451' }, M451_PANEL, {
+  const counts: Record<string, [number, number]> = {};
+  return onPanel(intercomKeys(partlyTitles(panelHtml({ id: 'M451' }, M451_PANEL, {
     op_talk: state.op_talk, prod_talk: state.prod_talk, slate: state.slate, threshold_db: state.threshold_db, level_db: state.level_db,
     ...Object.fromEntries(BUSES.map((bus) => [`to_${bus}`, coms.crosspoint('TALK', bus).on])),
-    to_ALL: BUSES.every((bus) => coms.crosspoint('TALK', bus).on),
-  })), M451_EXTRA);
+    // ALL: partly on while TALK goes to only some of the buses (XTM (Ward-Beck XTM console) #409)
+    to_ALL: allLit(BUSES.map((bus) => coms.crosspoint('TALK', bus).on), counts, 'to_ALL'),
+  }), counts)), M451_EXTRA);
 }

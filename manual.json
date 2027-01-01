@@ -127,7 +127,7 @@
         },
         {
           "name": "ALL",
-          "does": "Sets the TB1 to TB4 keys and the PARTY key all on, or all off. A hold sets them on only while you hold the key; a key that was on before stays on.",
+          "does": "Sets the TB1 to TB4 keys and the PARTY key all on, or all off. A hold sets them on only while you hold the key; a key that was on before stays on. While only some are on, the lamp of ALL is lit with half cut away: partly on.",
           "match": [
             "to_ALL"
           ]
