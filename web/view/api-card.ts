@@ -6,6 +6,7 @@
  * Acronyms: API (Application Programming Interface).
  */
 
+import { litOf } from '../../../src/modules/partly-lit';
 import type { ApiTarget } from '../../../src/app/api-hover';
 import { onChain } from '../panels/turret-chain';
 import { captionsApiOf } from '../../../src/app/captioner-feed';
@@ -14,6 +15,9 @@ import { nice, decibelsText, BUSES } from '../names';
 import { knobOf } from './knobs';
 import { others, KIND_WORD } from '../panels/receivers';
 import { ComsControlsView } from './controls';
+
+/** Gives the value of a key that speaks for many crosspoints: true, false, or PARTLY when only some are on (XTM (Ward-Beck XTM console) #409). */
+const litWord = (crosspoints: boolean[]): string => { const lit = litOf(crosspoints); return lit === 'partly' ? `PARTLY, ${crosspoints.filter(Boolean).length} of ${crosspoints.length}` : String(lit); };
 
 /** What each control is on the Audio Tap, for the card at a resting pointer. Why: ComsView is made of layers, one job in each file. */
 export class ComsApiView extends ComsControlsView {
@@ -50,7 +54,7 @@ export class ComsApiView extends ComsControlsView {
       return post(knobFound.panelKnob.label, `${decibelsText(knobFound.get())} dB`, `${knobFound.panelKnob.minimum} … ${knobFound.panelKnob.maximum} dB`, body, moduleId === 'M451' ? key : moduleId.startsWith('M7886.') ? `stn[${+moduleId.slice(6) - 1}].${key}` : moduleId.startsWith('IFB') ? `ifb[${+moduleId.slice(3) - 1}].depth_db` : 'xp');
     }
     if (moduleId === 'M451') {
-      if (key === 'to_ALL') return post('ALL', String(BUSES.every((bus) => coms.crosspoint('TALK', bus).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');
+      if (key === 'to_ALL') return post('ALL', litWord(BUSES.map((bus) => coms.crosspoint('TALK', bus).on)), 'true | false: TALK to TB 1–4 and PARTY', { all: true }, 'xp["TALK>…"]');
       if (key.startsWith('to_')) { const bus = key.slice(3); return post(`TALK to ${nice(bus)}`, String(coms.crosspoint('TALK', bus).on), 'true | false', { xp: { src: 'TALK', dst: bus, on: !coms.crosspoint('TALK', bus).on } }, `xp["TALK>${bus}"]`); }
       const value = (coms.state as any)[key];
       return post(key.replace('_', ' ').toUpperCase(), String(value), 'true | false', { [key]: !value }, key);
@@ -64,7 +68,7 @@ export class ComsApiView extends ComsControlsView {
       const kind: Kind = moduleId.startsWith('M7880.') ? 'PNL' : 'LINE', panelNumber = +moduleId.split('.')[1]!, endpoint = `${kind}${panelNumber}`;
       if (key === 'talk_all' || key === 'listen_all') {
         const talking = key === 'talk_all', all = others(kind, panelNumber).every((other) => (talking ? coms.crosspoint(endpoint, other) : coms.crosspoint(other, endpoint)).on);
-        return post(talking ? `TALK to every ${KIND_WORD[kind].toLowerCase()}` : `LISTEN to every ${KIND_WORD[kind].toLowerCase()}`, String(all), `true | false: one crosspoint per other ${KIND_WORD[kind].toLowerCase()}`, { xp: talking ? { src: endpoint, dst: `${kind}…`, on: !all } : { src: `${kind}…`, dst: endpoint, on: !all } }, talking ? `xp["${endpoint}>${kind}…"]` : `xp["${kind}…>${endpoint}"]`);
+        return post(talking ? `TALK to every ${KIND_WORD[kind].toLowerCase()}` : `LISTEN to every ${KIND_WORD[kind].toLowerCase()}`, litWord(others(kind, panelNumber).map((other) => (talking ? coms.crosspoint(endpoint, other) : coms.crosspoint(other, endpoint)).on)), `true | false: one crosspoint per other ${KIND_WORD[kind].toLowerCase()}`, { xp: talking ? { src: endpoint, dst: `${kind}…`, on: !all } : { src: `${kind}…`, dst: endpoint, on: !all } }, talking ? `xp["${endpoint}>${kind}…"]` : `xp["${kind}…>${endpoint}"]`);
       }
       const [source, destination] = key === 'talk' ? ['TALK', endpoint] : key === 'cue' ? ['PROGRAM', endpoint] : key.startsWith('to_') ? [endpoint, key.slice(3)] : key.startsWith('from_') ? [key.slice(5), endpoint] : [endpoint, 'PARTY'];
       return post(key.startsWith('to_') ? `TALK to ${nice(key.slice(3))}` : key.startsWith('from_') ? `LISTEN to ${nice(key.slice(5))}` : key.toUpperCase(), String(coms.crosspoint(source, destination).on), 'true | false', { xp: { src: source, dst: destination, on: !coms.crosspoint(source, destination).on } }, `xp["${source}>${destination}"]`);

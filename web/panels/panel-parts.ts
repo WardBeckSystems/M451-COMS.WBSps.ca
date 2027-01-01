@@ -6,6 +6,7 @@
  * Acronyms: XTM (Ward-Beck XTM console).
  */
 
+import { litOf, partlyTitle, type Lit } from '../../../src/modules/partly-lit';
 import { FONT_5X7 } from '../../../src/views/xtm/lib/font-5x7';
 import { renderDotMatrix, DOT_MATRIX_TALL, DOT_MATRIX_RADIUS } from '../../../src/views/xtm/lib/dot-matrix';
 import { DOT_MATRIX_YELLOW, DOT_MATRIX_GREEN } from '../../../src/views/xtm/lib/dot-name';
@@ -118,6 +119,23 @@ export const numbers = (left: number, top: number, right: number, bottom: number
     maskingTape(id ? tapes : null, id ? `${id}.${column}` : '', label, { className: 'coms-tape', seed: `${id || box(left, top, right, bottom)}.${column}`, colour: colour })).join('')}</div>`;
 /** Puts the extras (screens, strips) on a panel. Why: panelHtml draws only the panel. */
 export const onPanel = (html: string, extra: string) => html.replace(/<\/div>$/, () => `${extra}</div>`); // a function: `$` in a name stays text
+/** A key of the face is on, off, or on for only some of its parts (src/modules/partly-lit.ts, XTM #409). */
+export type KeyStates = Record<string, number | Lit>;
+/**
+ * Gives the state of a key that speaks for many crosspoints (TALK to every line, ALL of the M451): on when every one
+ * is on, off when none is, else partly on. `counts` gets the count of `key`, for the tooltip of a key that is partly on.
+ * Why: such a key looked off while some of its crosspoints were on.
+ */
+export function allLit(crosspoints: boolean[], counts: Record<string, [number, number]>, key: string): Lit {
+  counts[key] = [crosspoints.filter(Boolean).length, crosspoints.length];
+  return litOf(crosspoints);
+}
+/** Writes "PARTLY, 3 of 5" into the tooltip of each key of `html` that is partly on. Why: the count is the detail. */
+export const partlyTitles = (html: string, counts: Record<string, [number, number]>) =>
+  html.replace(/<button type="button" class="ir-p ir-push [^"]*\bpartly\b[^"]*"[^>]*? data-ir-key="([^"]+)"[^>]*>/g, (button: string, key: string) => {
+    const count = counts[key];
+    return count ? button.replace(/ title="([^"]*)"/, (_whole, title: string) => ` title="${partlyTitle(title, count[0], count[1])}"`) : button;
+  });
 /**
  * Makes the panel's push buttons intercom keys: square, with the facets and the lamp in the key (not in a lower
  * key). Why: the intercom key look.
