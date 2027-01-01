@@ -1,6 +1,6 @@
 # MIDI 2.0 profile: COMS.WBSps.ca
 
-Draft, under the development manufacturer identifier 7D. Written by `tools/midi2_profiles.py`; do not edit by hand.
+Draft, under the development manufacturer identifier 7D. Written by `midi2_profiles.py` of the site building tools; do not edit by hand.
 
 ## Profile messages (universal System Exclusive sub-ID 2)
 
@@ -15,9 +15,27 @@ Draft, under the development manufacturer identifier 7D. Written by `tools/midi2
 
 ## anc (bucket MOIP, 16)
 
-Profile `7D 00 00 10 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+Profile `7D 00 00 10 01`. Resources: ResourceList, DeviceInfo, X-State, X-ParameterList, X-Blocks.
 
 Blocks and connections: [BLOCKS.md](../BLOCKS.md).
+
+The order is that of every control protocol of the Tap: the inputs, then the named parameters, then bare numbered controls.
+
+### Inputs (source connected, signal state, level)
+
+| Parameter | Kind |
+|---|---|
+| `inputs/anc/adg-N-read-N/source` | text |
+| `inputs/anc/adg-N-read-N/state` | enum |
+| `inputs/anc/adg-N-read-N/level_db` | number |
+| `inputs/anc/anc-pnlN-read-N/source` | text |
+| `inputs/anc/anc-pnlN-read-N/state` | enum |
+| `inputs/anc/anc-pnlN-read-N/level_db` | number |
+| `inputs/anc/anc-stnN-read-N/source` | text |
+| `inputs/anc/anc-stnN-read-N/state` | enum |
+| `inputs/anc/anc-stnN-read-N/level_db` | number |
+
+### Parameters
 
 | Parameter | Kind |
 |---|---|
@@ -50,11 +68,28 @@ Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 | `anc/rx/enable` | bool |
 | `anc/rx/src` | text |
 
+An input reads `null` when nothing is connected, `connected` when the Tap does not measure it, `silent` or `active` when it does. A level is given only while the state is `active`.
+
 ## coms (bucket INTERCOM, 10)
 
-Profile `7D 00 00 0A 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+Profile `7D 00 00 0A 01`. Resources: ResourceList, DeviceInfo, X-State, X-ParameterList, X-Blocks.
 
 Blocks and connections: [BLOCKS.md](../BLOCKS.md).
+
+The order is that of every control protocol of the Tap: the inputs, then the named parameters, then bare numbered controls.
+
+### Inputs (source connected, signal state, level)
+
+| Parameter | Kind |
+|---|---|
+| `inputs/coms/matrix-read-N/source` | text |
+| `inputs/coms/matrix-read-N/state` | enum |
+| `inputs/coms/matrix-read-N/level_db` | number |
+| `inputs/coms/stnN-read-N/source` | text |
+| `inputs/coms/stnN-read-N/state` | enum |
+| `inputs/coms/stnN-read-N/level_db` | number |
+
+### Parameters
 
 | Parameter | Kind |
 |---|---|
@@ -4646,12 +4681,26 @@ Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 | `coms/xp/talk/zone9/level` | number |
 | `coms/xp/talk/zone9/on` | bool |
 
+An input reads `null` when nothing is connected, `connected` when the Tap does not measure it, `silent` or `active` when it does. A level is given only while the state is `active`.
+
 ## microcom (bucket CONTROL, 19)
 
-Profile `7D 00 00 13 01`. Resources: ResourceList, DeviceInfo, State, X-Blocks.
+Profile `7D 00 00 13 01`. Resources: ResourceList, DeviceInfo, X-State, X-ParameterList, X-Blocks.
 
 Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 
+The order is that of every control protocol of the Tap: the inputs, then the named parameters, then bare numbered controls.
+
+### Inputs (source connected, signal state, level)
+
 | Parameter | Kind |
 |---|---|
-| none published | |
+| `inputs/microcom/microcom-controllers/source` | text |
+| `inputs/microcom/microcom-controllers/state` | enum |
+| `inputs/microcom/microcom-controllers/level_db` | number |
+
+### Parameters
+
+The device publishes no named parameter.
+
+An input reads `null` when nothing is connected, `connected` when the Tap does not measure it, `silent` or `active` when it does. A level is given only while the state is `active`.
