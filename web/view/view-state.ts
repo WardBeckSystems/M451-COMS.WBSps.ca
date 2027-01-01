@@ -8,7 +8,7 @@
 
 import { InsertRack, receiverSlotOpen, receiverScrew } from '../../../src/modules/insert-rack';
 import { type ReceiverSlot, coms } from '../coms';
-import { flowOptions } from '../../../src/modules/flow-options';
+import { flowOptions, heldOption } from '../../../src/modules/flow-options';
 import { racks } from '../../../src/audio/engine/racks';
 import { escapeMarkup } from '../../../src/core/escape-markup';
 import { PANEL, panelOut, panelUrl } from '../../../src/app/lower-unit-switcher';
@@ -70,7 +70,8 @@ export class ComsViewState {
   protected pick(slot: ReceiverSlot, name: string): string {
     const current = coms.state.rx[slot]?.flow ?? '', currentLabel = coms.state.rx[slot]?.label ?? '';
     const { attribute: attributes, options: optionsHtml } = flowOptions('coms', (flow) => flow.id.startsWith('wbs-coms-'), current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` });
-    const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeMarkup(current)}" selected>${escapeMarkup(currentLabel || current)}</option>` : '';
+    // a source that is not in the list stays picked: its name and GONE, never its id (src/modules/flow-options.ts, XTM (Ward-Beck XTM console) issue 444)
+    const lost = heldOption('coms', current, currentLabel, slot.startsWith('ifb') ? 16 : 11, slot.startsWith('ifb') ? 2 : 1).option;
     return `<select class="ir-rx-pick"${attributes} data-coms-rx="${slot}"${slot.startsWith('ifb') ? ' data-dm-rows="2"' : ''} aria-label="${escapeMarkup(`${name} receives`)}"${coms.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the INTERCOM"'}><option value="">${coms.online ? `${name} —` : 'no TAP'}</option>${lost}${optionsHtml}</select>`;
   }
 
