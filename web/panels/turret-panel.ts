@@ -9,7 +9,7 @@
 import { MODULE_WIDTH, lineKnob, knob, numbers, screenTall, box } from './panel-parts';
 import type { PanelItem, PanelKnob, Panel } from '../../../src/modules/insert-rack';
 import { names } from '../names';
-import { performerOfMicrophone } from '../../../Performers/web/store';
+import { performerOfMicrophone } from '../../../src/app/performer-feed';
 import { timerCount } from '../../../src/app/timer-feed';
 import { c304Html } from '../../../src/app/captioner-feed';
 import { receiverHit } from './receivers';
